@@ -105,11 +105,11 @@ fn tidy_zh(s: &str) -> String {
         let prev = if i > 0 { cs[i - 1] } else { ' ' };
         let next = cs.get(i + 1).copied().unwrap_or(' ');
         let wide = match c {
-            ',' => Some('\uff0c'),
-            ';' => Some('\uff1b'),
-            ':' => Some('\uff1a'),
-            '?' => Some('\uff1f'),
-            '!' => Some('\uff01'),
+            ',' => Some('，'),
+            ';' => Some('；'),
+            ':' => Some('：'),
+            '?' => Some('？'),
+            '!' => Some('！'),
             _ => None,
         };
         match wide {
