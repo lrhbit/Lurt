@@ -3075,6 +3075,33 @@ const ZH = {
   'Lurt goes back to how it was on first launch.': 'Lurt 会回到第一次打开时的样子。',
   'History, bookmarks, passwords, cookies and sign-ins, settings and open tabs.': '历史记录、收藏、密码、Cookie 与登录状态、设置和打开的标签页。',
   'Blocks ads, trackers and malware.': '拦截广告、跟踪器与恶意软件。',
+
+  // Second sweep: everything the first pass in the file missed
+  'Theme, glass, layout, search engine and everything else on these pages': '主题、毛玻璃、布局、搜索引擎，以及这些页面上的其他所有设置',
+  'With their order on the bookmarks bar': '顺序与收藏夹栏上一致',
+  'Cookies, sign-ins and site data': 'Cookie、登录状态与网站数据',
+  'Cookies, sign-ins, cache and site data': 'Cookie、登录状态、缓存与网站数据',
+  'Passwords and forms included when you allow them': '允许时也包括密码与表单',
+  'Save settings to a file': '把设置保存为文件',
+  'Load settings from a file': '从文件载入设置',
+  'Listed under Open with': '已在“打开方式”中列出',
+  'Not listed under Open with': '未在“打开方式”中列出',
+  'Delete all browser data?': '删除全部浏览器数据？',
+  'Delete old history automatically': '自动删除旧历史记录',
+  'Open a website to see what gets blocked': '打开一个网站，就能看到拦截了什么',
+  'Lower shows more of what is behind the window': '数值越低，越能看见窗口后面的内容',
+  'All privacy settings': '全部隐私设置',
+  'Block programs and scripts': '阻止程序和脚本',
+  'Show all downloads': '查看全部下载',
+  'Show all again': '重新显示全部',
+  'Project page': '项目主页',
+  'That doesn\'t look like a web address': '这看起来不是一个网址',
+  'Translating…': '正在翻译…',
+  '1 day': '1 天',
+  '1 week': '1 周',
+  '1 month': '1 个月',
+  '3 months': '3 个月',
+  '1 year': '1 年',
 };
 
 // Text that Rust builds at run time: patterns rather than exact strings.

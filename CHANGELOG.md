@@ -2,6 +2,12 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.0.5] - 2026-12-20
+
+### Fixed
+
+- The rest of the Chinese: "Your data" card descriptions, the backup buttons, the Open with state, the delete confirmation, history ranges and the small print were still English because the first sweep missed them. The dictionary is now checked against every string the UI code contains rather than written by hand.
+
 ## [1.0.4] - 2026-12-20
 
 ### Changed
