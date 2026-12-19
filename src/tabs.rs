@@ -61,12 +61,6 @@ pub struct Tab {
     pub unsaved: bool,
     /// You were warned about them at this time; closing again soon discards them.
     pub warned: Option<Instant>,
-    /// Prices the currency converter has converted on this page.
-    pub prices: u32,
-    /// Prices it has seen there, whether or not they needed converting.
-    pub found: u32,
-    /// Converted prices were switched off for this page only.
-    pub prices_paused: bool,
     /// What the translator is doing here: "" (nothing yet), "idle", "busy", "done",
     /// "failed" or "same" (the page is already in your language).
     pub translation: &'static str,
@@ -96,9 +90,6 @@ impl Tab {
             editing: false,
             unsaved: false,
             warned: None,
-            prices: 0,
-            found: 0,
-            prices_paused: false,
             translation: "",
         }
     }

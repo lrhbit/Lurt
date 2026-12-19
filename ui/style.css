@@ -909,3 +909,81 @@ body.star-open #star-pop { display: block; animation: pop .2s var(--ease); }
 .sp-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 /* Dialogs opened from a bookmarks folder menu go on top of the menu, which dims behind them */
 body.dlg-open .bm-menu, body.dlg-open #bm-ins { z-index: 30; pointer-events: none; }
+
+/* ---------- Edge skin ----------------------------------------------------
+   Settings > Appearance > Mode > Edge. Flat, opaque surfaces in Edge's dark
+   palette: #202020 window, #2B2B2B toolbar, #3B3B3B active tab, #4CC2FF accent.
+   The glass look is off here on purpose: Edge's chrome is solid, not blurred. */
+
+html[data-skin="edge"] {
+  --accent: #4cc2ff;
+  --r: 8px;
+  --page-r: 8px;
+  --tint: 1;
+  --base: 32 32 32;
+  --fg: 237 237 237;
+  --fg2: rgb(237 237 237 / .78);
+  --fg3: rgb(237 237 237 / .52);
+  --g1: rgb(255 255 255 / .045);
+  --g2: rgb(255 255 255 / .02);
+  --edge: rgb(255 255 255 / .07);
+  --rim: rgb(255 255 255 / .14);
+  --hover: rgb(255 255 255 / .07);
+  --press: rgb(255 255 255 / .12);
+  --hair: rgb(0 0 0 / .45);
+  --shadow: 0 8px 20px -10px rgb(0 0 0 / .65), 0 1px 2px rgb(0 0 0 / .3);
+  --snap-filter: blur(14px) brightness(.7);
+  color-scheme: dark;
+  --edge-window: #202020;
+  --edge-bar: #2b2b2b;
+  --edge-tab: #3b3b3b;
+  --edge-line: #3d3d3d;
+}
+
+/* Window and its chrome */
+html[data-skin="edge"] body { background: var(--edge-window); }
+html[data-skin="edge"] #top { background: var(--edge-window); }
+html[data-skin="edge"] .glass {
+  background: var(--edge-bar);
+  border: 1px solid var(--edge-line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  backdrop-filter: none;
+}
+html[data-skin="edge"] .glass::after { display: none; }
+html[data-skin="edge"] .lens::before { display: none; }
+
+/* Tabs: Edge's are flat, fully rounded, the active one a solid #3B3B3B */
+html[data-skin="edge"] #tabs { height: 40px; padding-top: 0; }
+html[data-skin="edge"] #tablist { gap: 2px; }
+html[data-skin="edge"] .tab {
+  height: 32px; border-radius: 8px; border-color: transparent;
+  color: var(--fg2);
+}
+html[data-skin="edge"] .tab:hover { background: #2c2c2c; color: rgb(var(--fg)); }
+html[data-skin="edge"] .tab.active,
+html[data-skin="edge"] .tab.active:hover { background: var(--edge-tab); border-color: transparent; color: rgb(var(--fg)); box-shadow: none; }
+html[data-skin="edge"] .tab .x:hover { background: #4a4a4a; }
+
+/* Toolbar buttons */
+html[data-skin="edge"] .icon { border-radius: 6px; }
+html[data-skin="edge"] .icon:hover { background: #333; }
+html[data-skin="edge"] .icon:active { background: #3a3a3a; transform: none; }
+html[data-skin="edge"] #win button { border-radius: 0; width: 46px; height: 34px; }
+html[data-skin="edge"] #win button:hover { background: #333; }
+html[data-skin="edge"] #win .close:hover { background: #c42b1c; }
+
+/* Address bar: a settled #2B2B2B field with a #3D3D3D outline, accent when focused */
+html[data-skin="edge"] #omni { background: var(--edge-bar); border-radius: 8px; }
+html[data-skin="edge"] #omni.focus {
+  background: #323232;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+
+/* Bookmarks bar and panels sit on the same flat surfaces */
+html[data-skin="edge"] #bmbar { background: var(--edge-window); }
+html[data-skin="edge"] #start-search { background: var(--edge-bar); border-radius: 8px; }
+html[data-skin="edge"] .letter { border-radius: 3px; }
+html[data-skin="edge"] .btn { border-radius: 6px; }
+html[data-skin="edge"] .switch i { border-radius: 9px; }

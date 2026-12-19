@@ -3,7 +3,6 @@
 //! Lurt: a light browser. Borderless glass windows, each with one small HTML layer for
 //! the browser UI ("chrome") and one WebView2 per awake tab, all sharing one engine process.
 
-mod account;
 mod defaults;
 mod dialogs;
 mod extensions;
@@ -17,7 +16,6 @@ mod pdfedit;
 mod splash;
 mod store;
 mod tabs;
-mod update;
 mod util;
 
 use std::{
@@ -91,19 +89,10 @@ pub enum Ev {
     ShieldFailed,
     /// Import finished: (bookmarks added, history entries merged) or an error.
     Imported(Result<(usize, usize), String>, String),
-    /// A newer Lurt is out: its version.
-    Update(String),
-    /// The new version is in place, or why it isn't.
-    Updated(Result<(), String>),
-    /// Google accounts signed in to the browser, or why they couldn't be read.
-    Accounts(Result<Vec<account::Account>, String>),
     /// A site's favicon for the loading screen color: (host, data: URL or None).
     FavData(String, Option<String>),
     /// New tab shortcuts found while importing a browser profile: (title, url).
     ImportedShortcuts(Vec<(String, String)>),
-    SignedOut,
-    /// Exchange rates for the currency converter, as a JSON object per US dollar.
-    Rates(String),
     /// (tab, the page's request, [translation, source language] pairs or null)
     Translated(u32, u64, Value),
     /// Lurt was launched again: the address to open here, or "" to just come forward.
@@ -191,12 +180,6 @@ struct App {
     shield: Rc<Shield>,
     next_id: u32,
     closed: Vec<String>,
-    /// When to look up the signed-in Google account again (after Google pages load).
-    account_at: Option<Instant>,
-    accounts: Vec<account::Account>,
-    /// Exchange rates, once the currency converter has them, and when to check again.
-    rates: Option<String>,
-    rates_at: Option<Instant>,
     /// Translations being fetched.
     translating: u32,
     /// When old history was last auto-deleted (checked hourly).
@@ -334,11 +317,7 @@ fn main() {
         shield,
         next_id: 1,
         closed: Vec::new(),
-        account_at: Some(Instant::now() + Duration::from_secs(2)),
-        accounts: Vec::new(),
         pruned_at: None,
-        rates: None,
-        rates_at: None,
         translating: 0,
         started: Instant::now(),
         quit: false,
@@ -393,10 +372,6 @@ fn main() {
         if let Some((private, url)) = app.pending_window.take() {
             app.new_window(private, url, target);
         }
-        if app.w.ui_ready && app.account_at.is_some_and(|t| t <= Instant::now()) {
-            app.account_at = None;
-            account::refresh(&app.w.chrome, app.proxy.clone());
-        }
         if app.dl_push_at.is_some_and(|t| t <= Instant::now()) {
             app.dl_push_at = None;
             app.send_downloads();
@@ -414,13 +389,9 @@ fn main() {
         if let Some(t) = app.dl_push_at {
             wake = wake.min(t);
         }
-        if let Some(t) = app.account_at.filter(|_| app.w.ui_ready) {
-            wake = wake.min(t);
-        }
         *cf = ControlFlow::WaitUntil(wake);
         if app.quit && app.exit_clear.is_none() && !app.may_quit() {
             app.quit = false;
-            update::RESTART.store(false, std::sync::atomic::Ordering::Relaxed);
         }
         if app.quit {
             instance::closing();
@@ -431,7 +402,6 @@ fn main() {
                 Some(t) if !app.exit_cleared && t > Instant::now() => *cf = ControlFlow::WaitUntil(t),
                 _ => {
                     app.save_session();
-                    update::restart_if_updated();
                     *cf = ControlFlow::Exit;
                 }
             }
@@ -508,7 +478,7 @@ fn privacy_of(s: &Settings) -> blocker::Privacy {
 
 fn theme_of(s: &str) -> Theme {
     match s {
-        "dark" => Theme::Dark,
+        "dark" | "edge" => Theme::Dark,
         "light" => Theme::Light,
         _ => Theme::Auto,
     }
@@ -763,7 +733,7 @@ impl App {
                     "asleep": t.view.is_none() && !t.url.is_empty(),
                     "shown": t.view.is_some() && t.shown,
                     "private": t.private, "editing": t.editing,
-                    "prices": t.prices, "found": t.found, "pricesPaused": t.prices_paused, "translation": t.translation,
+                    "translation": t.translation,
                     "audible": t.audible && t.view.is_some(), "muted": t.muted, "volume": t.volume,
                 })
             })
@@ -810,25 +780,6 @@ impl App {
             position: LogicalPosition::new(i.l, i.t).into(),
             size: LogicalSize::new((w - i.l - i.r).max(1.0), (h - i.t - i.b).max(1.0)).into(),
         }
-    }
-
-    /// A Google account appeared: once per account, offer to bring in bookmarks and history
-    /// from the browser profiles on this PC, the ones signed in to the same account first.
-    /// (Google doesn't let other browsers download Chrome Sync data.)
-    fn offer_import(&mut self, new: &[account::Account]) {
-        let Some(a) = new.iter().find(|a| !self.settings.import_offered.iter().any(|e| e.eq_ignore_ascii_case(&a.email))) else {
-            return;
-        };
-        let sources = importer::detect();
-        let mut s = self.settings.clone();
-        s.import_offered.push(a.email.clone());
-        self.apply_settings(s);
-        if sources.is_empty() {
-            return;
-        }
-        let (mut same, others): (Vec<_>, Vec<_>) = sources.into_iter().partition(|x| x.email.eq_ignore_ascii_case(&a.email));
-        same.extend(others);
-        self.send(json!({ "t": "importOffer", "account": a, "sources": same }));
     }
 
     fn maximized(&self) -> bool {
@@ -964,11 +915,7 @@ impl App {
         let edit = self.w.tabs[idx].editing;
         // The editor is Lurt's own page: nothing to hide from it.
         let script = (!edit).then(|| {
-            let mut js = privacy::page_script(s.gpc, s.fingerprint, self.seed).unwrap_or_default();
-            if s.yt_adblock {
-                js.push_str(extensions::YOUTUBE_JS);
-            }
-            js
+            privacy::page_script(s.gpc, s.fingerprint, self.seed).unwrap_or_default()
         });
         let view = tabs::create(
             id,
@@ -993,9 +940,6 @@ impl App {
         t.loading = t.view.is_some();
         t.blocked = 0;
         t.blocked_log.clear();
-        t.prices = 0;
-        t.found = 0;
-        t.prices_paused = false;
         t.translation = "";
         t.shown = false;
         t.reveal_by = t.view.is_some().then(|| Instant::now() + Duration::from_millis(2500));
@@ -1139,8 +1083,7 @@ impl App {
 
     fn send_default_browser(&self) {
         self.send(json!({
-            "t": "defaultBrowser", "isDefault": defaults::is_default(), "isPdf": defaults::is_pdf_default(),
-            "registered": defaults::registered(), "packaged": defaults::packaged(),
+            "t": "fileAssoc", "listed": defaults::registered(), "packaged": defaults::packaged(),
         }));
     }
 
@@ -1259,9 +1202,6 @@ impl App {
             t.reveal_by = None;
             t.audible = false;
             t.url.clear();
-            t.prices = 0;
-            t.found = 0;
-            t.prices_paused = false;
             t.translation = "";
             t.title.clear();
             t.fav.clear();
@@ -1292,7 +1232,6 @@ impl App {
             self.store.prune_history(self.settings.history_days);
         }
         self.each(App::sleep_idle);
-        self.refresh_rates();
         self.save_session();
     }
 
@@ -1429,7 +1368,6 @@ impl App {
         }
         self.store.save_settings(&self.settings);
         self.send_settings();
-        self.refresh_rates();
         self.each(|app| app.push_state());
     }
 
@@ -1465,7 +1403,7 @@ impl App {
                 }
             }
         }
-        let rescript = old.gpc != s.gpc || old.fingerprint != s.fingerprint || old.yt_adblock != s.yt_adblock;
+        let rescript = old.gpc != s.gpc || old.fingerprint != s.fingerprint;
         if old.save_passwords != s.save_passwords || old.autofill != s.autofill {
             for t in &self.w.tabs {
                 if let Some(v) = &t.view {
@@ -1547,20 +1485,12 @@ impl App {
         );
     }
 
-    /// Fetch exchange rates for the currency converter, at most hourly.
-    fn refresh_rates(&mut self) {
-        if self.settings.currency && self.rates_at.is_none_or(|t| t.elapsed() > Duration::from_secs(3600)) {
-            self.rates_at = Some(Instant::now());
-            extensions::load_rates(self.store.dir.clone(), self.proxy.clone());
-        }
-    }
-
     /// Run the extensions that work on a loaded page. Running them twice does nothing.
     fn run_extensions(&self, id: u32) {
         let Some(t) = self.tab(id).filter(|t| !t.editing) else { return };
         let Some(view) = &t.view else { return };
         let host = util::host_of(&t.url);
-        let js = extensions::page_scripts(&self.settings, self.rates.as_deref(), &host, t.private, t.prices_paused);
+        let js = extensions::page_scripts(&self.settings, &host, t.private);
         if !js.is_empty() {
             let _ = view.evaluate_script(&js);
         }
@@ -1570,49 +1500,31 @@ impl App {
     /// take the old work off the pages it changes for, then run the extensions again.
     fn update_extensions(&mut self, old: &Settings) {
         let new = &self.settings;
-        let money = |s: &Settings, h: &str| (extensions::converts(s, h), s.currency_to.clone());
         let words = |s: &Settings, h: &str| (extensions::translates_on(s, h), s.translate_to.clone(), s.translate_auto);
-        let changed: Vec<(u32, bool, bool)> = self
+        let changed: Vec<u32> = self
             .w
             .tabs
             .iter()
             .filter(|t| t.view.is_some())
-            .map(|t| {
-                let host = util::host_of(&t.url);
-                (t.id, money(old, &host) != money(new, &host), words(old, &host) != words(new, &host))
-            })
-            .filter(|c| c.1 || c.2)
+            .map(|t| (t.id, util::host_of(&t.url)))
+            .filter(|(_, h)| words(old, h) != words(new, h))
+            .map(|(id, _)| id)
             .collect();
-        for (id, money, words) in changed {
-            self.redo_extensions(id, money, words);
+        for id in changed {
+            self.redo_extensions(id);
         }
     }
 
-    /// Take the converter's and/or translator's work off a page, then run them again as
-    /// they're set now.
-    fn redo_extensions(&mut self, id: u32, money: bool, words: bool) {
-        let auto = self.settings.translate_auto;
+    /// Take the translator's work off a page, then run it again as it's set now.
+    fn redo_extensions(&mut self, id: u32) {
         let Some(t) = self.tab_mut(id) else { return };
         let Some(v) = &t.view else { return };
-        // The translator keeps the text it found, converted prices included. So it comes
-        // off first, and goes back on after the prices have changed.
-        let resume = money && !words && !auto && matches!(t.translation, "done" | "busy");
-        if words || money {
-            let _ = v.evaluate_script("window.__lurtTr&&__lurtTr.off()");
-            t.translation = "";
-        }
-        if money {
-            let _ = v.evaluate_script("window.__lurtMoney&&__lurtMoney.off()");
-            t.prices = 0;
-            t.found = 0;
-        }
+        let _ = v.evaluate_script("window.__lurtTr&&__lurtTr.off()");
+        t.translation = "";
         if t.loading {
             return;
         }
         self.run_extensions(id);
-        if let Some(v) = self.tab(id).and_then(|t| t.view.as_ref()).filter(|_| resume) {
-            let _ = v.evaluate_script("window.__lurtTr&&__lurtTr.toggle()");
-        }
     }
 
     /// Inject cosmetic ad filters and the user's site mods once a page's DOM is ready.
@@ -1724,20 +1636,12 @@ impl App {
                 }
                 if !started {
                     self.reveal(id);
-                    // Signing in or out on a Google page: refresh the account button.
-                    let host = util::host_of(&url);
-                    if host == "google.com" || host.ends_with(".google.com") {
-                        self.account_at = Some(Instant::now() + Duration::from_millis(800));
-                    }
                 }
                 let Some(t) = self.tab_mut(id) else { return };
                 t.loading = started;
                 if started {
                     t.blocked = 0;
                     t.blocked_log.clear();
-                    t.prices = 0;
-                    t.found = 0;
-                    t.prices_paused = false;
                     t.translation = "";
                 } else if !util::is_internal(&url) && !t.private && !t.editing {
                     let title = t.title.clone();
@@ -1827,16 +1731,6 @@ impl App {
                 }
             }
             Ev::FoundIcon(host, url) => self.remember_icon(&host, &url),
-            Ev::Rates(rates) => {
-                self.rates = Some(rates);
-                // Pages that loaded before the rates arrived.
-                self.each(|app| {
-                    let ids: Vec<u32> = app.w.tabs.iter().filter(|t| t.view.is_some() && !t.loading).map(|t| t.id).collect();
-                    for id in ids {
-                        app.run_extensions(id);
-                    }
-                });
-            }
             Ev::Translated(id, request, answer) => {
                 self.translating = self.translating.saturating_sub(1);
                 if let Some(v) = self.tab(id).and_then(|t| t.view.as_ref()) {
@@ -1966,37 +1860,6 @@ impl App {
                 }
             }
             Ev::ShieldFailed => self.toast("Couldn't download filter lists. Blocking is off until it can."),
-            Ev::Accounts(result) => {
-                let err = result.as_ref().err().cloned();
-                if let Ok(list) = result {
-                    let new: Vec<account::Account> =
-                        list.iter().filter(|a| !self.accounts.iter().any(|o| o.email == a.email)).cloned().collect();
-                    self.accounts = list;
-                    self.offer_import(&new);
-                }
-                self.broadcast(json!({ "t": "account", "accounts": self.accounts, "ok": err.is_none(), "err": err }));
-            }
-            Ev::Update(version) => self.send(json!({ "t": "update", "version": version })),
-            Ev::Updated(Ok(())) => {
-                update::RESTART.store(true, std::sync::atomic::Ordering::Relaxed);
-                self.quit = true;
-            }
-            Ev::Updated(Err(err)) => self.send(json!({ "t": "updateFailed", "err": err })),
-            Ev::SignedOut => {
-                self.accounts.clear();
-                self.toast("Signed out of Google");
-                self.broadcast(json!({ "t": "account", "accounts": self.accounts, "ok": true }));
-                // Reload open Google pages so they show you signed out too.
-                for t in std::iter::once(&self.w).chain(&self.others).flat_map(|w| &w.tabs) {
-                    if let Some(v) = &t.view {
-                        let h = util::host_of(&t.url);
-                        if h == "google.com" || h.ends_with(".google.com") || h.ends_with("youtube.com") {
-                            let _ = v.reload();
-                        }
-                    }
-                }
-                self.account_at = Some(Instant::now() + Duration::from_millis(500));
-            }
             Ev::FavData(host, data) => {
                 self.broadcast(json!({ "t": "favData", "host": host, "data": data }));
             }
@@ -2083,15 +1946,6 @@ impl App {
                 self.translating += 1;
                 extensions::translate(id, request, texts, self.settings.translate_to.clone(), self.proxy.clone());
             }
-            // What the extensions are doing on the page, for their toolbar buttons.
-            "money" if self.settings.currency && !self.tab(id).is_some_and(|t| t.prices_paused) => {
-                let n = m["n"].as_u64().unwrap_or(0).min(9999) as u32;
-                let found = m["found"].as_u64().unwrap_or(0).min(9999) as u32;
-                if let Some(t) = self.tab_mut(id).filter(|t| (t.prices, t.found) != (n, found)) {
-                    (t.prices, t.found) = (n, found);
-                    self.push_state();
-                }
-            }
             "trState" if self.settings.translate => {
                 let state = ["idle", "busy", "done", "failed", "same"].into_iter().find(|s| m["s"] == *s).unwrap_or("");
                 if let Some(t) = self.tab_mut(id).filter(|t| t.translation != state) {
@@ -2121,13 +1975,9 @@ impl App {
                 self.send_bar();
                 // A window opened later needs what the first one learned along the way.
                 if !self.others.is_empty() {
-                    self.send(json!({ "t": "account", "accounts": self.accounts, "ok": true }));
                     self.send_downloads();
                 }
                 mark("UI ready (first paint done)");
-                if !bench() {
-                    update::check(self.proxy.clone());
-                }
                 // Safety net: never leave the skeleton up if the "painted" signal is lost.
                 let (p, serial) = (self.proxy.clone(), self.w.serial);
                 std::thread::spawn(move || {
@@ -2306,14 +2156,6 @@ impl App {
             }
             "star" => self.toggle_star(),
             "shield" => self.toggle_shield_for_site(),
-            // Converted prices off or back on, for this page only.
-            "pricesPause" => {
-                let on = m["on"].as_bool().unwrap_or(false);
-                let Some(t) = self.tab_mut(id) else { return };
-                t.prices_paused = on;
-                self.redo_extensions(id, true, false);
-                self.push_state();
-            }
             // The translate menu's button.
             "translate" => {
                 if let Some(v) = self.active_view() {
@@ -2336,12 +2178,6 @@ impl App {
                 self.store.delete_history(&s("url"));
                 self.send_list("history", &s("q"));
             }
-            "account" => {
-                self.send(json!({ "t": "account", "accounts": self.accounts, "ok": true }));
-                self.account_at = Some(Instant::now());
-            }
-            "signOut" => account::sign_out(&self.w.chrome, self.proxy.clone()),
-            "update" => update::install(self.proxy.clone()),
             "dataInfo" => {
                 let (bookmarks, folders, history) = self.store.counts();
                 let size = |p: std::path::PathBuf| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
@@ -2430,11 +2266,6 @@ impl App {
                 self.toast("History cleared");
             }
             "wipeAll" => {
-                // Only when signed out of Google: the UI signs you out first.
-                if !self.accounts.is_empty() {
-                    self.toast("Sign out of Google first");
-                    return;
-                }
                 // Cookies, cache, passwords, autofill and site data of the whole profile.
                 let _ = self.w.chrome.clear_all_browsing_data();
                 self.store.wipe();
@@ -2569,17 +2400,17 @@ impl App {
                 }
             }
             "defaultBrowser" => self.send_default_browser(),
-            "makeDefault" => {
+            "registerFiles" => {
                 let done = if defaults::packaged() { Ok(()) } else { defaults::register() };
                 match done {
-                    Ok(()) => defaults::open_settings(),
+                    Ok(()) => self.toast("Lurt listed under Open with"),
                     Err(e) => self.toast(&format!("Couldn't register Lurt with Windows: {e}")),
                 }
                 self.send_default_browser();
             }
-            "removeDefault" => {
+            "unregisterFiles" => {
                 defaults::unregister();
-                self.toast("Lurt removed from Windows' browser list");
+                self.toast("Lurt removed from the Open with list");
                 self.send_default_browser();
             }
             "openData" => {
@@ -2641,12 +2472,11 @@ impl App {
             "importSources" => {
                 self.send(json!({ "t": "sources", "items": importer::detect() }));
             }
-            "importProfile" | "importFile" => {
+            "importProfile" => {
                 let (db, scratch, proxy) = (self.store.db_path(), self.store.dir.clone(), self.proxy.clone());
-                let profile = s("t") == "importProfile";
-                let (id, label, name, text) = (s("id"), s("label"), s("name"), s("text"));
+                let (id, label) = (s("id"), s("label"));
                 std::thread::spawn(move || {
-                    let result = if profile && id == "*" {
+                    let result = if id == "*" {
                         // Every profile of every browser; report the totals.
                         let mut total = (0, 0);
                         let mut err = None;
@@ -2667,16 +2497,14 @@ impl App {
                             Some(e) if total == (0, 0) => Err(e),
                             _ => Ok(total),
                         }
-                    } else if profile {
+                    } else {
                         let batch = importer::read_profile(&id, &scratch);
                         if let Ok(b) = &batch {
                             let _ = proxy.send_event(Ev::ImportedShortcuts(b.shortcuts.clone()));
                         }
                         batch.and_then(|b| importer::save(&db, &b))
-                    } else {
-                        importer::read_file(&name, &text).and_then(|b| importer::save(&db, &b))
                     };
-                    let _ = proxy.send_event(Ev::Imported(result, if profile { label } else { name }));
+                    let _ = proxy.send_event(Ev::Imported(result, label));
                 });
             }
             "painted" => {
@@ -2722,7 +2550,7 @@ impl Ev {
 /// Whether the theme setting resolves to dark ("system" follows Windows).
 fn is_dark(theme: &str) -> bool {
     match theme {
-        "dark" => true,
+        "dark" | "edge" => true,
         "light" => false,
         _ => splash::system_dark(),
     }

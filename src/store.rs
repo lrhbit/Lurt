@@ -89,24 +89,16 @@ pub struct Settings {
     pub shortcuts: Vec<Shortcut>,
     /// Sites (hosts) removed from the start page's most-visited tiles.
     pub hidden_tiles: Vec<String>,
-    /// Google accounts Lurt already offered to import browser data for.
-    pub import_offered: Vec<String>,
     /// Bookmarks bar under the toolbar: "always" | "start" (start page only) | "never".
     pub bookmarks_bar: String,
     /// Delete history older than this many days, automatically. 0 = keep forever.
     pub history_days: u32,
-    /// Extension: block YouTube's video and page ads.
-    pub yt_adblock: bool,
-    /// Extension: show prices in `currency_to` (a code like "USD") beside the page's own.
-    pub currency: bool,
-    pub currency_to: String,
     /// Extension: translate pages into `translate_to` (a language code like "en").
     pub translate: bool,
     pub translate_to: String,
     /// Translate foreign pages without waiting for the button.
     pub translate_auto: bool,
-    /// Sites (hosts) the converter and the translator leave alone.
-    pub currency_off: Vec<String>,
+    /// Sites (hosts) the translator leaves alone.
     pub translate_off: Vec<String>,
 }
 
@@ -155,12 +147,12 @@ pub struct Shortcut {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            theme: "system".into(),
+            theme: "edge".into(),
             backdrop: "blur".into(),
             tint: 55,
             window_opacity: 100,
-            accent: "#8ab4ff".into(),
-            radius: 14,
+            accent: "#4cc2ff".into(),
+            radius: 8,
             compact: false,
             reduce_motion: false,
             rounded_pages: true,
@@ -198,16 +190,11 @@ impl Default for Settings {
             autofill: true,
             shortcuts: Vec::new(),
             hidden_tiles: Vec::new(),
-            import_offered: Vec::new(),
             bookmarks_bar: "always".into(),
             history_days: 0,
-            yt_adblock: true,
-            currency: false,
-            currency_to: "USD".into(),
             translate: false,
             translate_to: "en".into(),
             translate_auto: false,
-            currency_off: Vec::new(),
             translate_off: Vec::new(),
         }
     }

@@ -11,7 +11,7 @@
   <img src="assets/readme/size.svg" alt="About 8 MB">
   <img src="assets/readme/rust.svg" alt="Made with Rust">
 </p>
-<p align="center"><sub>No installer: download <code>Lurt.exe</code> and run it. <a href="https://github.com/ladroxd/Lurt/releases">All releases</a> · or <code>npm install -g @ladroxd/lurt</code>, then <code>lurt</code></sub></p>
+<p align="center"><sub>No installer: download <code>Lurt.exe</code> and run it. <a href="https://github.com/ladroxd/Lurt/releases">All releases</a></sub></p>
 
 A light, fast browser for Windows, written in Rust, with a liquid-glass interface.
 

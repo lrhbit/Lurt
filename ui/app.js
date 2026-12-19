@@ -37,7 +37,6 @@ const P = {
   refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   translate: '<path d="M4 6h9M8.5 4v2M11.5 6c-1 3.8-3.7 6.6-7 8M6 9.5c1.3 2 3 3.4 5 4.5M12.5 20l4-9 4 9M14 17h5"/>',
-  money: '<circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.6-.9-1.6-1.4-2.8-1.4-1.6 0-2.8.9-2.8 2.1 0 2.9 5.6 1.4 5.6 4.2 0 1.2-1.2 2.1-2.8 2.1-1.2 0-2.3-.6-2.9-1.5M12 6.2v11.6"/>',
   sparkle: '<path d="M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8z"/>',
   gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   palette: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1.1-1.6-1.1-2.8 0-1 .8-1.6 1.8-1.6h2.2a3.8 3.8 0 0 0 3.8-3.8c0-4-3.8-7.1-8.5-7.1z"/><circle cx="7.8" cy="11.2" r=".6"/><circle cx="10.4" cy="7.6" r=".6"/><circle cx="14.8" cy="7.8" r=".6"/>',
@@ -127,8 +126,8 @@ const H = {
   focus() { addr.focus(); addr.select(); },
   // A link from another app is about to open: get everything off the page.
   external() { hideMenu(); closeVol(); closeExt(); if (settingsOpen()) closeSettings(); else closeOverlay(false); },
-  defaultBrowser(m) {
-    S.defaultBrowser = m;
+  fileAssoc(m) {
+    S.fileAssoc = m;
     if (settingsOpen()) renderSettings();
   },
   panel(m) { if (m.p === 'settings') openSettings(); else if (m.p === 'downloads') openDownloadsPage(); else togglePanel(m.p); },
@@ -172,7 +171,9 @@ function applyLook() {
   root.style.setProperty('--accent', s.accent);
   root.style.setProperty('--r', s.radius + 'px');
   root.style.setProperty('--tint', S.backdrop === 'none' ? 1 : (0.12 + (s.tint / 100) * 0.88).toFixed(3));
-  root.dataset.mode = s.theme === 'system' ? (mq.matches ? 'dark' : 'light') : s.theme;
+  // The Edge skin is its own palette; it is a dark theme underneath.
+  root.dataset.mode = s.theme === 'system' ? (mq.matches ? 'dark' : 'light') : s.theme === 'edge' ? 'dark' : s.theme;
+  root.dataset.skin = s.theme === 'edge' ? 'edge' : '';
   root.dataset.backdrop = S.backdrop;
   root.toggleAttribute('data-compact', !!s.compact);
   root.toggleAttribute('data-calm', !!s.reduce_motion);
@@ -365,8 +366,7 @@ function renderBar() {
   renderShield();
   renderExt();
 }
-// The translator and currency converter: dim when switched off, lit while at work on
-// the page you're on.
+// The translator button: dim when switched off, lit while at work on the page you're on.
 function renderExt() {
   const s = S.settings; if (!s) return;
   const t = cur(); const state = (s.translate && t?.translation) || '';
@@ -381,26 +381,13 @@ function renderExt() {
     : state === 'failed' ? 'Translation failed'
     : state === 'same' ? `This page is already in ${lang}`
     : 'Translator is on. Open a page in another language';
-  const n = (s.currency && t?.prices) || 0;
-  const money = $('#money');
-  money.classList.toggle('used', n > 0);
-  // Only on pages with prices; also while switched off here, to switch it back on.
-  const siteOff = !!t?.url && s.currency_off.includes(hostOf(t.url));
-  money.hidden = S.ext !== 'money' && !(s.currency && t?.url && (t.found > 0 || t.pricesPaused || siteOff));
-  money.classList.toggle('off', !s.currency || s.currency_off.includes(hostOf(t?.url || '')));
   tr.classList.toggle('off', !s.translate || s.translate_off.includes(hostOf(t?.url || '')));
-  $('#money-n').textContent = n > 99 ? '99+' : n || '';
-  money.title = !s.currency ? 'Currency converter is off'
-    : n ? `${n} ${n === 1 ? 'price' : 'prices'} on this page shown in ${s.currency_to} too`
-    : t?.found ? `Prices on this page are already in ${s.currency_to}` : `Currency converter (${s.currency_to})`;
   if (S.ext) renderExtPop();
 }
 $('#tr').insertAdjacentHTML('afterbegin', icon('translate'));
-$('#money').insertAdjacentHTML('afterbegin', icon('money'));
 $('#tr').onclick = () => toggleExt('tr');
-$('#money').onclick = () => toggleExt('money');
 
-// The small menu under each button. Like the volume mixer, it leaves the page live
+// The small menu under the button. Like the volume mixer, it leaves the page live
 // around it, so you watch your choices take effect. Everything but "this page" is saved.
 const extPop = $('#ext-pop');
 const extRow = (label, hint, key, on) => `<label class="set"><div class="lbl"><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</div>` +
@@ -413,43 +400,31 @@ function renderExtPop() {
   // Don't rebuild a list while it's open.
   if (extPop.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
   const host = /^https?:/i.test(t.url) ? hostOf(t.url) : '';
-  const money = S.ext === 'money';
-  const on = money ? s.currency : s.translate;
-  const siteOn = !(money ? s.currency_off : s.translate_off).includes(host);
-  const title = money ? 'Currency converter' : 'Translator';
-  let status; let body = '';
-  if (money) {
-    const n = t.prices || 0;
-    status = !on ? 'Off' : !siteOn ? `Off on ${host}` : t.pricesPaused ? 'Off for this page' : !t.url ? 'Open a website with prices'
-      : n ? `${n} ${n === 1 ? 'price' : 'prices'} converted on this page` : t.found ? `Prices here are already in ${s.currency_to}` : 'No prices on this page';
-    if (on) {
-      body += extSelect('Convert to', 'currency_to', MONEY, s.currency_to);
-      if (t.url && siteOn) body += extRow('On this page', 'Just now: back on when the page reloads', 'page', !t.pricesPaused);
+  const on = s.translate;
+  const siteOn = !s.translate_off.includes(host);
+  const state = t.translation;
+  const lang = LANGS.find(([c]) => c === s.translate_to)?.[1] || 'English';
+  let status = !on ? 'Off. Text you translate goes to Google'
+    : !siteOn ? `Off on ${host}` : state === 'busy' ? 'Translating…' : state === 'done' ? `Translated into ${lang}`
+    : state === 'failed' ? 'Translation failed' : state === 'same' ? `This page is already in ${lang}` : state === 'idle' ? 'Ready to translate this page'
+    : 'Open a page in another language';
+  let body = '';
+  if (on) {
+    if (siteOn && ['idle', 'busy', 'done', 'failed'].includes(state)) {
+      const shown = state === 'done' || state === 'busy';
+      body += `<button class="btn primary wide" data-x="run">${shown ? 'Show original' : state === 'failed' ? 'Try again' : 'Translate this page'}</button>`;
     }
-  } else {
-    const state = t.translation;
-    const lang = LANGS.find(([c]) => c === s.translate_to)?.[1] || 'English';
-    status = !on ? 'Off' : !siteOn ? `Off on ${host}` : state === 'busy' ? 'Translating…' : state === 'done' ? `Translated into ${lang}`
-      : state === 'failed' ? 'Translation failed' : state === 'same' ? `This page is already in ${lang}` : state === 'idle' ? 'Ready to translate this page'
-      : 'Open a page in another language';
-    if (on) {
-      if (siteOn && ['idle', 'busy', 'done', 'failed'].includes(state)) {
-        const shown = state === 'done' || state === 'busy';
-        body += `<button class="btn primary wide" data-x="run">${shown ? 'Show original' : state === 'failed' ? 'Try again' : 'Translate this page'}</button>`;
-      }
-      body += extSelect('Translate into', 'translate_to', LANGS, s.translate_to);
-      body += extRow('Translate automatically', 'Sends every foreign page to Google', 'translate_auto', s.translate_auto);
-    }
+    body += extSelect('Translate into', 'translate_to', LANGS, s.translate_to);
+    body += extRow('Translate automatically', 'Sends every foreign page to Google', 'translate_auto', s.translate_auto);
   }
   if (on && host) body += extRow(`On ${host}`, 'Remembered for this site', 'site', siteOn);
-  if (!on && !money) status = 'Off. Text you translate goes to Google';
-  const html = `<div class="head">${icon(money ? 'money' : 'translate')}<div class="txt"><b>${title}</b><small>${esc(status)}</small></div>` +
-    `<span class="switch" title="Turn ${on ? 'off' : 'on'}"><input type="checkbox" data-x="${money ? 'currency' : 'translate'}" aria-label="${title}" ${on ? 'checked' : ''}><i></i></span></div>${body}`;
+  const html = `<div class="head">${icon('translate')}<div class="txt"><b>Translator</b><small>${esc(status)}</small></div>` +
+    `<span class="switch" title="Turn ${on ? 'off' : 'on'}"><input type="checkbox" data-x="translate" aria-label="Translator" ${on ? 'checked' : ''}><i></i></span></div>${body}`;
   if (extPop._html !== html) { extPop._html = html; extPop.innerHTML = html; }
   placeExt();
 }
 function placeExt() {
-  const r = $(S.ext === 'money' ? '#money' : '#tr').getBoundingClientRect();
+  const r = $('#tr').getBoundingClientRect();
   extPop.style.top = r.bottom + 8 + 'px';
   extPop.style.left = Math.max(8, Math.min(r.right - 300 + 6, innerWidth - 308)) + 'px';
   // The page is a native view above the toolbar: cut the popup's shape out of it.
@@ -473,7 +448,7 @@ function closeExt(focusPage) {
   S.ext = null;
   document.body.classList.remove('ext-open');
   send({ t: 'hole', r: null });
-  renderExt(); // the converter's button may have only been there for its menu
+  renderExt();
   if (focusPage) send({ t: 'focusPage' });
 }
 extPop.addEventListener('click', (e) => { if (e.target.closest('[data-x="run"]')) send({ t: 'translate' }); });
@@ -481,12 +456,10 @@ extPop.addEventListener('change', (e) => {
   const key = e.target.dataset.x; if (!key) return;
   const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   e.target.blur();
-  if (key === 'page') { send({ t: 'pricesPause', on: !value }); return; }
   if (key === 'site') {
-    const list = S.ext === 'money' ? 'currency_off' : 'translate_off';
     const host = hostOf(cur().url);
-    const rest = S.settings[list].filter((h) => h !== host);
-    setSetting(list, value ? rest : [...rest, host]);
+    const rest = S.settings.translate_off.filter((h) => h !== host);
+    setSetting('translate_off', value ? rest : [...rest, host]);
   } else {
     // A new language for a translated page: translate it again.
     const again = key === 'translate_to' && cur()?.translation === 'done' && !S.settings.translate_auto;
@@ -496,7 +469,7 @@ extPop.addEventListener('change', (e) => {
   renderExt();
 });
 addEventListener('mousedown', (e) => {
-  if (S.ext && !extPop.contains(e.target) && !e.target.closest('#tr, #money')) closeExt();
+  if (S.ext && !extPop.contains(e.target) && !e.target.closest('#tr')) closeExt();
 }, true);
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.ext) { e.preventDefault(); closeExt(true); } });
 addEventListener('resize', () => S.ext && placeExt());
@@ -915,7 +888,6 @@ function renderStart() {
   document.body.classList.toggle('blank', blank);
   const priv = !!(t && t.private);
   document.body.classList.toggle('private', priv);
-  if (priv && S.overlay === 'acct-open') closeAcct(false);
   if (blank && !S.blank) send({ t: 'list', kind: 'top' });
   if (blank && !S.blankInit) { S.blankInit = true; send({ t: 'list', kind: 'top' }); }
   S.blank = blank;
@@ -1672,13 +1644,8 @@ const F = {
 // Keep in step with `LANGS` in extensions.rs.
 const LANGS = [['en', 'English'], ['fr', 'French'], ['es', 'Spanish'], ['de', 'German'], ['it', 'Italian'], ['pt', 'Portuguese'], ['nl', 'Dutch'], ['ar', 'Arabic'],
   ['ru', 'Russian'], ['tr', 'Turkish'], ['pl', 'Polish'], ['sv', 'Swedish'], ['zh-CN', 'Chinese'], ['ja', 'Japanese'], ['ko', 'Korean'], ['hi', 'Hindi']];
-const MONEY = [['USD', 'US dollar'], ['EUR', 'Euro'], ['GBP', 'British pound'], ['MAD', 'Moroccan dirham'], ['CAD', 'Canadian dollar'], ['AUD', 'Australian dollar'],
-  ['CHF', 'Swiss franc'], ['JPY', 'Japanese yen'], ['CNY', 'Chinese yuan'], ['INR', 'Indian rupee'], ['AED', 'UAE dirham'], ['SAR', 'Saudi riyal'], ['TRY', 'Turkish lira'],
-  ['SEK', 'Swedish krona'], ['NOK', 'Norwegian krone'], ['DKK', 'Danish krone'], ['PLN', 'Polish zloty'], ['BRL', 'Brazilian real'], ['MXN', 'Mexican peso'], ['EGP', 'Egyptian pound']]
-  .map(([c, n]) => [c, `${c} · ${n}`]);
 const SECTIONS = [
-  { id: 'account', icon: 'user', title: 'Account', groups: [
-    ['Google account', [{ type: 'account', label: 'Google account', kw: 'profile sign in sign out gmail switch' }]],
+  { id: 'account', icon: 'folder', title: 'Your data', groups: [
     ['What Lurt saves on this PC', [{ type: 'saved', label: 'What gets saved', kw: 'data storage profile folder cookies passwords' }]],
     ['Lurt profile', [{ type: 'profileSync', label: 'Back up Lurt settings', kw: 'sync backup export import restore settings account' }]],
     ['Start over', [{ type: 'wipe', label: 'Delete all browser data', kw: 'clear reset erase wipe everything passwords bookmarks history' }]],
@@ -1686,7 +1653,7 @@ const SECTIONS = [
   { id: 'appearance', icon: 'palette', title: 'Appearance', groups: [
     ['Page zoom', [{ type: 'zoom', label: 'Page zoom', desc: 'How big websites are shown. Ctrl + scroll, Ctrl + / - and Ctrl 0 work too', kw: 'scale size text bigger smaller magnify' }]],
     ['Theme', [
-      { k: 'theme', label: 'Mode', type: 'seg', opts: [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']] },
+      { k: 'theme', label: 'Mode', type: 'seg', opts: [['edge', 'Edge'], ['system', 'System'], ['light', 'Light'], ['dark', 'Dark']] },
       { k: 'accent', label: 'Accent color', type: 'color' },
     ]],
     ['Glass', [
@@ -1716,7 +1683,7 @@ const SECTIONS = [
     ]],
   ] },
   { id: 'browsing', icon: 'globe', title: 'Browsing', groups: [
-    ['Default browser', [{ type: 'defaultBrowser', label: 'Default browser', kw: 'set make windows links open with http html pdf viewer reader url webloc shortcut' }]],
+    ['Open with', [{ type: 'fileAssoc', label: 'Open web files with Lurt', kw: 'open with html htm url webloc shortcut association' }]],
     ['Search', [
       { k: 'search', label: 'Search engine', desc: 'Used when you type words in the address bar', type: 'select', opts: Object.entries(ENGINES) },
       { k: 'private_search', label: 'In private windows', desc: 'Google often asks private windows to prove you\'re human', type: 'select', opts: [['same', 'Same as above'], ...Object.entries(ENGINES)], kw: 'private search engine captcha duckduckgo' },
@@ -1764,11 +1731,6 @@ const SECTIONS = [
     ]],
   ] },
   { id: 'extensions', icon: 'sparkle', title: 'Extensions', groups: [
-    ['YouTube', [{ k: 'yt_adblock', label: 'YouTube ad blocker', desc: 'Removes video ads and ads on the page. Reloads open tabs', type: 'toggle', kw: 'youtube adblock ads video skip' }]],
-    ['Currency converter', [
-      { k: 'currency', label: 'Convert prices', desc: 'Writes the price in your currency after each price on a page. Daily rates from exchangerate-api.com. Reloads open tabs', type: 'toggle', kw: 'currency money exchange rate dollar euro' },
-      { k: 'currency_to', label: 'Convert to', type: 'select', opts: MONEY, kw: 'currency usd' },
-    ]],
     ['Translator', [
       { k: 'translate', label: 'Translate pages', desc: 'Adds a Translate button to pages in other languages. The page text you translate is sent to Google Translate. Reloads open tabs', type: 'toggle', kw: 'translate translation language google' },
       { k: 'translate_to', label: 'Translate into', type: 'select', opts: LANGS, kw: 'language' },
@@ -1784,7 +1746,6 @@ const SECTIONS = [
   ] },
   { id: 'data', icon: 'database', title: 'Your data', groups: [
     ['Import from browsers on this PC', [{ type: 'importPC' }]],
-    ['Import from your Google account', [{ type: 'importGoogle' }]],
     ['Passwords & forms', [
       { k: 'save_passwords', label: 'Offer to save passwords', desc: "Saved in Lurt's profile on this PC", type: 'toggle' },
       { k: 'autofill', label: 'Autofill forms', desc: 'Addresses and other details you type', type: 'toggle' },
@@ -1805,7 +1766,6 @@ const SECTIONS = [
   ] },
   { id: 'about', icon: 'info', title: 'About', groups: [
     ['', [{ type: 'about' }]],
-    ['Keyboard shortcuts', [{ type: 'keys' }]],
   ] },
 ];
 S.setSec = 'appearance';
@@ -1820,7 +1780,7 @@ function openSettings(sec) {
   renderSettings(true);
   if (S.setSec === 'data') send({ t: 'importSources' });
   if (S.setSec === 'browsing') send({ t: 'defaultBrowser' });
-  if (S.setSec === 'account') { send({ t: 'account' }); send({ t: 'dataInfo' }); }
+  if (S.setSec === 'account') send({ t: 'dataInfo' });
 }
 function closeSettings() { if (settingsOpen()) closeOverlay(false); }
 // Back from Windows' Default apps page: check again.
@@ -1987,8 +1947,6 @@ function renderTrackers() {
   const body = $('#side-body'); const y = body.scrollTop;
   body.innerHTML = h; body.scrollTop = y;
 }
-const KEYS = [['New tab', 'Ctrl T'], ['New private window', 'Ctrl Shift N'], ['Close tab', 'Ctrl W'], ['Reopen closed tab', 'Ctrl Shift T'], ['Address bar', 'Ctrl L'],
-  ['Next tab', 'Ctrl Tab'], ['Bookmark page', 'Ctrl D'], ['History', 'Ctrl H'], ['Bookmarks bar', 'Ctrl Shift B'], ['All bookmarks', 'Ctrl Shift O'], ['Downloads', 'Ctrl J'], ['Settings', 'Ctrl ,'], ['Reload', 'F5'], ['Zoom in or out', 'Ctrl Scroll'], ['Reset zoom', 'Ctrl 0']];
 function field(it, s) {
   const label = `<div class="lbl"><b>${esc(it.label)}</b>${it.desc ? `<small>${esc(val(it.desc))}</small>` : ''}</div>`;
   switch (it.type) {
@@ -2103,25 +2061,6 @@ function field(it, s) {
       }).join('');
       return h;
     }
-    case 'importGoogle': {
-      const busy = !!S.importing;
-      return `<ol class="steps"><li>Open <b>Google Takeout</b> and export your <b>Chrome</b> data.</li>` +
-        `<li>Unzip the download.</li><li>Import <b>BrowserHistory.json</b> and <b>Bookmarks.html</b> from it. Any browser's bookmarks .html works too.</li></ol>` +
-        `<div class="btns"><button class="btn" data-open="https://takeout.google.com/settings/takeout/custom/chrome">${icon('external')}Open Google Takeout</button>` +
-        `<label class="btn" ${busy ? 'style="opacity:.5;pointer-events:none"' : ''}>${icon('folder')}Import files<input type="file" id="import-file" accept=".json,.html,.htm" multiple hidden></label></div>` +
-        `<div class="hint">Passwords and signed-in sessions can't be copied: Chrome encrypts them so only Chrome can read them. Sign in once in Lurt and it remembers you.</div>`;
-    }
-    case 'account': {
-      const [g, ...more] = S.accounts;
-      if (!g) return `<div class="acct-card">${avatar(null, 52)}<div class="lbl"><b>Not signed in</b><small>Sign in to Google once and Gmail, YouTube and the other Google sites stay signed in. Your account then shows at the top right.</small></div></div>` +
-        `<div class="btns"><button class="btn primary" data-ga="signIn">${icon('user')}Sign in to Google</button></div>`;
-      return `<div class="acct-card">${avatar(g, 52)}<div class="lbl"><b>${esc(g.name || 'Google account')}</b><small>${esc(g.email)}</small>` +
-        (more.length ? `<small>Also signed in: ${more.map((o) => esc(o.email)).join(', ')}</small>` : '') + '</div></div>' +
-        `<div class="btns"><button class="btn" data-ga="manage">${icon('external')}Manage your Google Account</button>` +
-        `<button class="btn" data-ga="choose">${icon('users')}Switch account</button>` +
-        `<button class="btn" data-ga="add">${icon('plus')}Add account</button>` +
-        `<button class="btn danger" data-ga="out">${icon('logout')}Sign out of Google</button></div>`;
-    }
     case 'saved': {
       const d = S.dataInfo; const n = (x) => (d ? Number(x).toLocaleString() : '…');
       const mb = d ? (d.dbBytes / 1048576).toFixed(1) + ' MB' : '…';
@@ -2130,35 +2069,34 @@ function field(it, s) {
         row('gear', 'Settings', 'Theme, glass, layout, search engine and everything else on these pages') +
         row('star', `${n(d?.bookmarks)} bookmarks in ${n(d?.folders)} folders`, 'With their order on the bookmarks bar') +
         row('clock', `${n(d?.history)} history entries`, S.settings?.history_days ? `Deleted after ${S.settings.history_days} days` : 'Kept until you clear them') +
-        row('globe', 'Cookies, sign-ins and site data', 'Including your Google sign-in. Passwords and forms when you allow it') +
+        row('globe', 'Cookies, sign-ins and site data', 'Passwords and forms included when you allow them') +
         `</div><div class="hint">Everything stays on this PC (${mb} database). Nothing is sent to Lurt. Folder: ${esc(d?.dir || '')}</div>` +
         `<div class="btns"><button class="btn" data-act="openData">${icon('folder')}Open data folder</button><button class="btn" data-go="sec:privacy">${icon('trash')}Clear browsing data</button></div>`;
     }
     case 'wipe':
       return `<div class="set"><div class="lbl"><b>Delete all browser data</b><small>History, bookmarks, passwords, cookies and sign-ins, settings and open tabs. ` +
-        `${S.accounts.length ? "You'll be asked to sign out of Google first." : 'Lurt goes back to how it was on first launch.'}</small></div>` +
+        `Lurt goes back to how it was on first launch.</small></div>` +
         `<button class="btn danger" data-wipe>${icon('trash')}Delete everything</button></div>`;
-    case 'defaultBrowser': {
-      const d = S.defaultBrowser;
+    case 'fileAssoc': {
+      const d = S.fileAssoc;
       if (!d) return `<div class="hint">Checking...</div>`;
-      const row = (on, yes, no, done, how) => `<div class="set"><div class="lbl"><b>${on ? yes : no}</b><small>${on ? done : how}</small></div>` +
-        (on ? '' : `<button class="btn primary" data-act="makeDefault">${icon('external')}Make default</button>`) + '</div>';
-      return row(d.isDefault, 'Lurt is your default browser', 'Lurt is not your default browser', 'Links from other apps open here.',
-        'Opens Windows settings: under Web browser, pick Lurt.') +
-        row(d.isPdf, 'Lurt is your PDF viewer', 'Lurt is not your PDF viewer', 'PDF files open here.',
-          'Opens Windows settings: choose default apps by file type, then pick Lurt for .pdf.') +
-        (d.registered && !d.packaged ? `<div class="set"><div class="lbl"><b>Listed in Windows</b><small>Lurt can be picked for links and web files. Removing it takes it off those lists.</small></div>` +
-          `<button class="btn danger" data-act="removeDefault">${icon('trash')}Remove</button></div>` : '');
+      const body = d.packaged
+        ? `<small>The Microsoft Store copy handles this itself.</small>`
+        : d.listed
+          ? `<small>Listed under "Open with" for .htm, .html, .shtml, .xhtml, .svg and .url files.</small>`
+          : `<small>Add Lurt to the "Open with" list for web files. Windows still owns the choice of default app.</small>`;
+      return `<div class="set"><div class="lbl"><b>${d.listed ? 'Listed under Open with' : 'Not listed under Open with'}</b>${body}</div>` +
+        (d.packaged ? '' : d.listed
+          ? `<button class="btn danger" data-act="unregisterFiles">${icon('trash')}Remove</button>`
+          : `<button class="btn primary" data-act="registerFiles">${icon('check')}Add</button>`) + '</div>';
     }
     case 'profileSync':
-      return `<div class="lbl"><small>Save your Lurt settings to a file and load them on another PC or after reinstalling. Syncing them to your Google account is coming: it needs Lurt to be registered with Google first.</small></div>` +
+      return `<div class="lbl"><small>Save Lurt's settings to a file and load them on another PC or after reinstalling.</small></div>` +
         `<div class="btns"><button class="btn" data-act="exportSettings">${icon('download')}Save settings to a file</button>` +
         `<label class="btn">${icon('upload')}Load settings from a file<input type="file" id="settings-file" accept=".json" hidden></label></div>`;
     case 'about':
       return `<div class="about"><span class="logo">${LOGO}</span><div><b>Lurt ${VERSION}</b><small>A light, fast glass browser written in Rust, running on Microsoft Edge WebView2.</small></div></div>` +
         `<div class="btns"><button class="btn" data-open="https://github.com/ladroxd/Lurt">${icon('external')}Project page</button><button class="btn" data-open="https://github.com/ladroxd/Lurt/releases">${icon('download')}Releases</button></div>`;
-    case 'keys':
-      return `<div class="keys">` + KEYS.map(([a, k]) => `<span>${esc(a)}</span><kbd>${esc(k)}</kbd>`).join('') + `</div>`;
     case 'note':
       return `<div class="hint">${esc(val(it.text))}</div>`;
   }
@@ -2189,14 +2127,6 @@ function setSetting(k, v, { lazy = false, rerender = false } = {}) {
 function bindSettings(el, active, ownActions) {
   el.addEventListener('change', (e) => {
     if (!active()) return;
-    if (e.target.id === 'import-file') {
-      for (const f of e.target.files) {
-        S.importing = f.name; S.importMsg = '';
-        f.text().then((text) => send({ t: 'importFile', name: f.name, text }));
-      }
-      renderSettings();
-      return;
-    }
     if (e.target.dataset.a === 'site') { send({ t: 'shield' }); return; }
     if (e.target.dataset.rule !== undefined && e.target.tagName === 'SELECT') {
       const rules = structuredClone(S.settings.download_rules || []);
@@ -2330,198 +2260,30 @@ addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea'
 send({ t: 'ready' });
 send({ t: 'icons' });
 
-// ---- Google account ------------------------------------------------------------------
-// The account signed in to Google in this browser (read by Rust from Google's own
-// cookies), shown as an avatar at the top right with a profile popover.
-S.accounts = []; S.dataInfo = null; S.acctMode = 'me';
-const acctBtn = $('#acct'); const acctPop = $('#acct-pop');
-// The start page has its own Google row: Gmail, Images, the apps grid and the avatar.
-const startAcct = $('#start-acct'); const gappsBtn = $('#gapps'); let acctAnchor = acctBtn;
-const GAPPS = [['Account', 'myaccount.google.com'], ['Search', 'www.google.com'], ['Gmail', 'mail.google.com'],
-  ['Drive', 'drive.google.com'], ['YouTube', 'www.youtube.com'], ['Maps', 'maps.google.com'],
-  ['Calendar', 'calendar.google.com'], ['Photos', 'photos.google.com'], ['Translate', 'translate.google.com'],
-  ['Docs', 'docs.google.com/document'], ['Sheets', 'docs.google.com/spreadsheets'], ['Meet', 'meet.google.com']];
-const GOOGLE = {
-  signIn: 'https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmyaccount.google.com%2F',
-  manage: 'https://myaccount.google.com/',
-  choose: 'https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fmyaccount.google.com%2F',
-  add: 'https://accounts.google.com/AddSession?continue=https%3A%2F%2Fmyaccount.google.com%2F',
-};
-function avatar(a, size) {
-  const initial = esc(((a && (a.name || a.email)) || '?').trim()[0]?.toUpperCase() || '?');
-  if (!a) return `<span class="av none" style="--s:${size}px">${icon('user')}</span>`;
-  const bg = `hsl(${hue(a.email)} 55% 45%)`;
-  const photo = a.photo ? `<img src="${esc(a.photo)}" alt="" referrerpolicy="no-referrer" onload="this.parentNode.style.cssText+=';background:none;color:transparent'" onerror="this.remove()">` : '';
-  return `<span class="av" style="--s:${size}px;background:${bg}">${initial}${photo}</span>`;
-}
-H.account = (m) => {
-  S.accounts = m.accounts || [];
-  // Signing out on the way to deleting everything: go on to the delete step.
-  if (S.wipeStep === 'signout' && document.body.classList.contains('dlg-open')) {
-    S.wipeStep = null;
-    wipeDialog(S.accounts.length ? 'failed' : undefined);
-  }
-  renderAcct();
-  if (S.overlay === 'acct-open') renderAcctPop();
-  if (settingsOpen() && S.setSec === 'account') renderSettings();
-};
-// Delete all browser data: signed in, it signs you out of Google first; then it asks
-// you to type "delete" before wiping everything.
-function wipeDialog(state) {
-  const g = S.accounts[0];
+S.dataInfo = null;
+// Delete all browser data: asks you to type "delete" before wiping everything.
+function wipeDialog() {
   dlg._orig = null;
-  if (g) {
-    dlg.innerHTML = `<h3>Sign out first</h3><p>You're signed in to Google as <b>${esc(g.email)}</b>. Lurt signs you out before deleting your data, so no account stays signed in.</p>` +
-      `<div class="err" id="td-err">${state === 'failed' ? "Couldn't sign out. Try again." : ''}</div>` +
-      `<div class="btns"><button class="btn" data-d="cancel">Cancel</button><button class="btn primary" data-d="save" ${state === 'busy' ? 'disabled' : ''}>${state === 'busy' ? 'Signing out…' : 'Sign out of Google'}</button></div>`;
-    dlg._save = () => { if (S.wipeStep) return; S.wipeStep = 'signout'; send({ t: 'signOut' }); wipeDialog('busy'); };
-  } else {
-    dlg.innerHTML = `<h3>Delete all browser data?</h3><p>This deletes, for good:</p><ul>` +
-      '<li>History</li><li>Bookmarks and folders</li><li>Saved passwords and autofill</li><li>Cookies, sign-ins, cache and site data</li><li>Your settings and start page favourites</li><li>Open tabs</li></ul>' +
-      `<p class="dim">Files in the mods folder stay.</p>` +
-      `<label>Type <b>delete</b> to confirm<input class="field" id="wipe-ok" spellcheck="false" autocomplete="off"></label>` +
-      `<div class="err" id="td-err"></div>` +
-      `<div class="btns"><button class="btn" data-d="cancel">Cancel</button><button class="btn primary danger-fill" data-d="save">Delete everything</button></div>`;
-    dlg._save = () => {
-      if ($('#wipe-ok').value.trim().toLowerCase() !== 'delete') { $('#td-err').textContent = 'Type delete to confirm'; return; }
-      send({ t: 'wipeAll' }); closeDlg();
-    };
-    setTimeout(() => $('#wipe-ok')?.focus(), 30);
-  }
-  document.body.classList.add('dlg-open');
-}
-// A newer Lurt is out: asked at every start until it's installed.
-function updateDialog(version, busy, err) {
-  dlg._orig = null;
-  dlg.innerHTML = `<h3>Update Lurt</h3><p>Lurt <b>${esc(version)}</b> is available. Lurt restarts to finish updating.</p>` +
-    `<div class="err">${err ? esc("Couldn't update: " + err) : ''}</div>` +
-    `<div class="btns"><button class="btn" data-d="cancel">Later</button><button class="btn primary" data-d="save" ${busy ? 'disabled' : ''}>${busy ? 'Downloading…' : 'Update now'}</button></div>`;
-  dlg._save = () => { if (busy) return; send({ t: 'update' }); updateDialog(version, true); };
-  if (settingsOpen()) closeSettings();
-  bmOverlay();
-  document.body.classList.add('dlg-open');
-}
-H.update = (m) => { S.update = m.version; updateDialog(m.version); };
-H.updateFailed = (m) => updateDialog(S.update, false, m.err);
-// Signed in to Google for the first time: offer to bring in data from this PC's browsers.
-H.importOffer = (m) => {
-  const a = m.account; const src = m.sources || [];
-  const mine = (x) => x.email && x.email.toLowerCase() === a.email.toLowerCase();
-  S.offerPick = 0;
-  const row = (x, i) => `<button class="pick${i === 0 ? ' on' : ''}" data-pick="${i}"><span class="dot"></span><span class="txt"><b>${esc(x.browser)}${x.profile ? ' · ' + esc(x.profile) : ''}</b>` +
-    `<small>${mine(x) ? 'Signed in with this account' : x.email ? esc(x.email) : 'Not signed in to Google'}</small></span></button>`;
-  dlg._orig = null;
-  dlg.innerHTML = `<h3>Bring your data into Lurt</h3>` +
-    `<p>You're signed in as <b>${esc(a.email)}</b>. Google doesn't let other browsers download Chrome Sync, so Lurt copies your bookmarks and history from a browser on this PC.</p>` +
-    `<div class="picks">${src.slice(0, 6).map(row).join('')}</div>` +
-    `<p class="dim">Passwords stay in that browser: it encrypts them so only it can read them. You can also import a Google Takeout export from Settings → Your data.</p>` +
-    `<div class="btns"><button class="btn" data-d="cancel">Not now</button><button class="btn primary" data-d="save">Import</button></div>`;
+  dlg.innerHTML = `<h3>Delete all browser data?</h3><p>This deletes, for good:</p><ul>` +
+    '<li>History</li><li>Bookmarks and folders</li><li>Saved passwords and autofill</li><li>Cookies, sign-ins, cache and site data</li><li>Your settings and start page favourites</li><li>Open tabs</li></ul>' +
+    `<p class="dim">Files in the mods folder stay.</p>` +
+    `<label>Type <b>delete</b> to confirm<input class="field" id="wipe-ok" spellcheck="false" autocomplete="off"></label>` +
+    `<div class="err" id="td-err"></div>` +
+    `<div class="btns"><button class="btn" data-d="cancel">Cancel</button><button class="btn primary danger-fill" data-d="save">Delete everything</button></div>`;
   dlg._save = () => {
-    const x = src[S.offerPick]; if (!x) return;
-    const label = x.browser + (x.profile ? ' (' + x.profile + ')' : '');
-    S.importing = label; S.importMsg = '';
-    send({ t: 'importProfile', id: x.id, label });
-    toast('Importing from ' + label + '…');
-    closeDlg();
+    if ($('#wipe-ok').value.trim().toLowerCase() !== 'delete') { $('#td-err').textContent = 'Type delete to confirm'; return; }
+    send({ t: 'wipeAll' }); closeDlg();
   };
-  if (settingsOpen()) closeSettings();
-  bmOverlay();
+  setTimeout(() => $('#wipe-ok')?.focus(), 30);
   document.body.classList.add('dlg-open');
-};
-dlg.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-pick]'); if (!b) return;
-  S.offerPick = +b.dataset.pick;
-  dlg.querySelectorAll('[data-pick]').forEach((x) => x.classList.toggle('on', x === b));
-});
-document.addEventListener('click', (e) => { if (e.target.closest('#settings [data-wipe]')) { S.wipeStep = null; wipeDialog(); } });
+}
+document.addEventListener('click', (e) => { if (e.target.closest('#settings [data-wipe]')) wipeDialog(); });
 H.dataInfo = (m) => { S.dataInfo = m; if (settingsOpen() && S.setSec === 'account') renderSettings(); };
-function renderAcct() {
-  const a = S.accounts[0];
-  for (const [b, size] of [[acctBtn, 22], [startAcct, 32]]) {
-    b.innerHTML = avatar(a, size);
-    b.title = a ? `${a.name || 'Google account'}\n${a.email}` : 'Sign in to Google';
-    b.classList.toggle('on', !!a);
-  }
-}
-function renderAcctPop() {
-  acctPop.classList.toggle('apps', S.acctMode === 'apps');
-  if (S.acctMode === 'apps') {
-    acctPop.innerHTML = GAPPS.map(([n, u]) => `<button data-url="https://${u}"><img src="https://www.google.com/s2/favicons?sz=64&domain_url=https://${u}" alt="">${n}</button>`).join('');
-    return;
-  }
-  const [a, ...more] = S.accounts;
-  acctPop.innerHTML = a
-    ? `<div class="me">${avatar(a, 64)}<b>${esc(a.name || 'Google account')}</b><small>${esc(a.email)}</small>` +
-      `<button class="btn" data-ga="manage">Manage your Google Account</button></div>` +
-      (more.length ? `<div class="others">` + more.map((o) => `<button class="other" data-url="https://www.google.com/?authuser=${encodeURIComponent(o.email)}" title="Open Google as this account">${avatar(o, 28)}<span class="txt"><span class="t">${esc(o.name || o.email)}</span><span class="u">${esc(o.email)}</span></span></button>`).join('') + '</div>' : '') +
-      `<div class="acts">` +
-      `<button data-ga="choose">${icon('users')}Switch account</button>` +
-      `<button data-ga="add">${icon('plus')}Add another account</button>` +
-      `<button data-ga="private">${icon('mask')}New private window</button>` +
-      `<button data-ga="settings">${icon('gear')}Account & data in Settings</button>` +
-      `<button data-ga="out" class="danger">${icon('logout')}Sign out of Google</button></div>`
-    : `<div class="me">${avatar(null, 64)}<b>Not signed in</b><small>Sign in to Google to use Gmail, YouTube and other Google sites signed in, and see your account here.</small>` +
-      `<button class="btn primary" data-ga="signIn">Sign in to Google</button></div>` +
-      `<div class="acts"><button data-ga="private">${icon('mask')}New private window</button>` +
-      `<button data-ga="settings">${icon('gear')}Account & data in Settings</button></div>`;
-}
-function placeAcct() {
-  const r = acctAnchor.getBoundingClientRect();
-  acctPop.style.top = r.bottom + 8 + 'px';
-  acctPop.style.left = Math.max(8, Math.min(r.right - 300 + 6, innerWidth - 308)) + 'px';
-}
-function openAcct(anchor, mode = 'me') {
-  if (settingsOpen()) return;
-  if (S.overlay === 'omni-open') box.blur();
-  if (S.overlay === 'bm-open') closeBmMenus();
-  if (S.overlay) closeOverlay(false);
-  acctAnchor = anchor; S.acctMode = mode;
-  renderAcctPop(); placeAcct();
-  openOverlay('acct-open');
-  send({ t: 'account' });
-}
-function closeAcct(focusPage) { if (S.overlay === 'acct-open') closeOverlay(focusPage); }
-function toggleAcct(anchor, mode) {
-  if (S.overlay === 'acct-open' && acctAnchor === anchor) closeAcct(true); else openAcct(anchor, mode);
-}
-acctBtn.onclick = () => toggleAcct(acctBtn);
-startAcct.onclick = () => toggleAcct(startAcct);
-gappsBtn.innerHTML = icon('grid');
-gappsBtn.onclick = () => toggleAcct(gappsBtn, 'apps');
-// Gmail and Images open in this tab, like on Google's own page.
-$('#gbar').addEventListener('click', (e) => { const b = e.target.closest('[data-url]'); if (b) send({ t: 'open', url: b.dataset.url, newTab: e.ctrlKey }); });
-function googleAction(ga) {
-  if (ga === 'out') {
-    // A second click confirms, like the other destructive buttons.
-    const b = document.querySelector('[data-ga="out"]');
-    if (b && !b.classList.contains('armed')) {
-      document.querySelectorAll('[data-ga="out"]').forEach((x) => { x.classList.add('armed'); x._l = x.innerHTML; x.innerHTML = 'Click again to sign out'; });
-      setTimeout(() => document.querySelectorAll('[data-ga="out"].armed').forEach((x) => { x.classList.remove('armed'); x.innerHTML = x._l; }), 3000);
-      return;
-    }
-    send({ t: 'signOut' }); closeAcct(false); return;
-  }
-  if (ga === 'settings') { closeAcct(false); openSettings('account'); return; }
-  if (ga === 'private') { closeAcct(false); closeSettings(); send({ t: 'newPrivate' }); return; }
-  if (GOOGLE[ga]) { closeAcct(false); closeSettings(); send({ t: 'open', url: GOOGLE[ga], newTab: true }); }
-}
-document.addEventListener('click', (e) => { const b = e.target.closest('#settings [data-ga]'); if (b) googleAction(b.dataset.ga); });
 document.addEventListener('change', (e) => {
   if (e.target.id !== 'settings-file' || !e.target.files[0]) return;
   e.target.files[0].text().then((text) => send({ t: 'importSettings', text }));
   e.target.value = '';
 });
-acctPop.addEventListener('click', (e) => {
-  const u = e.target.closest('[data-url]');
-  if (u) { closeAcct(false); send({ t: 'open', url: u.dataset.url, newTab: true }); return; }
-  const b = e.target.closest('[data-ga]'); if (b) googleAction(b.dataset.ga);
-});
-addEventListener('mousedown', (e) => {
-  if (S.overlay === 'acct-open' && !acctPop.contains(e.target) && !acctAnchor.contains(e.target)) closeAcct(false);
-}, true);
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.overlay === 'acct-open') { e.preventDefault(); closeAcct(true); } });
-addEventListener('resize', () => S.overlay === 'acct-open' && placeAcct());
-renderAcct();
 
 // ---- startup skeleton ----------------------------------------------------------------
 // Rust draws a skeleton of this UI before the engine starts. Things whose size depends on

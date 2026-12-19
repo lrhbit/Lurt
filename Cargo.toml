@@ -1,8 +1,8 @@
 [package]
 name = "lurt"
-version = "0.8.15"
+version = "1.0.0"
 edition = "2024"
-description = "A light, fast, glass-styled web browser"
+description = "An Edge-styled, light web browser"
 license = "MIT"
 
 # The program is Lurt.exe, with a capital L.

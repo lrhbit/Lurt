@@ -2,6 +2,28 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.0.0] - 2026-12-20
+
+Trimmed to what this browser is for, with an Edge look on by default.
+
+### Added
+
+- **Edge theme**, the default: flat #202020 window, #2B2B2B toolbar and address bar, #3B3B3B active tab, #4CC2FF accent. Pick it under Settings > Appearance > Mode; System, Light and Dark stay.
+
+### Removed
+
+- Auto update (GitHub check, background download, exe swap) and the "What's new" window.
+- Google account: the toolbar button and its card, the start page's Google row (apps grid, account switcher), signing out, and the offer to import after signing in.
+- Google Takeout import and the bookmark `.html` file importer.
+- The YouTube ad blocker and the currency converter.
+- Making Lurt the default browser or the .pdf handler. "Open with" for .htm/.html/.shtml/.xhtml/.svg/.url stays, under Settings > Browsing.
+- The custom keyboard shortcut list in Settings.
+- Microsoft Store (MSIX) packaging and the npm package.
+
+### Changed
+
+- Settings sections and copy no longer mention Google accounts, updates or Stores. "Account" is now "Your data": what is stored on this PC, settings backup, delete everything.
+
 ## [Unreleased]
 
 ### Added
