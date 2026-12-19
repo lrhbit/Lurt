@@ -3,12 +3,11 @@
 use tao::window::Window;
 use tao::platform::windows::WindowExtWindows;
 use windows::Win32::{
-    Foundation::{COLORREF, HWND},
+    Foundation::HWND,
     Graphics::Gdi::{CombineRgn, CreateRoundRectRgn, DeleteObject, RGN_DIFF, SetWindowRgn},
     UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW, LWA_ALPHA, SWP_HIDEWINDOW, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetForegroundWindow,
-        SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, WS_EX_LAYERED,
+        GetForegroundWindow, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+        SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos,
     },
 };
 
@@ -93,27 +92,6 @@ pub fn refresh(window: &Window) {
         if was_front {
             let _ = SetForegroundWindow(hwnd);
         }
-    }
-}
-
-/// Fade the whole window, pages included. `percent` is 10..=100; 100 turns it off.
-pub fn set_window_opacity(window: &Window, percent: u8) {
-    let hwnd = HWND(window.hwnd() as _);
-    let percent = percent.clamp(10, 100);
-    unsafe {
-        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let layered = WS_EX_LAYERED.0 as isize;
-        if percent >= 100 {
-            if ex & layered != 0 {
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex & !layered);
-            }
-            return;
-        }
-        if ex & layered == 0 {
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | layered);
-        }
-        let alpha = (u32::from(percent) * 255 / 100) as u8;
-        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
     }
 }
 

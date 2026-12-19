@@ -13,14 +13,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct Settings {
-    /// "system" | "light" | "dark"
+    /// "edge" | "system" | "light" | "dark"
     pub theme: String,
+    /// UI language: "en" | "zh"
+    pub language: String,
     /// "blur" | "acrylic" | "mica" | "none"
     pub backdrop: String,
     /// Opacity of the browser's background over the glass, 0 (clear) ..= 100 (solid).
     pub tint: u8,
-    /// Opacity of the whole window, pages included, 10..=100.
-    pub window_opacity: u8,
     pub accent: String,
     /// Corner radius of glass surfaces, in px.
     pub radius: u8,
@@ -148,9 +148,9 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: "edge".into(),
+            language: "en".into(),
             backdrop: "blur".into(),
             tint: 55,
-            window_opacity: 100,
             accent: "#4cc2ff".into(),
             radius: 8,
             compact: false,

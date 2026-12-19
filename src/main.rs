@@ -250,8 +250,7 @@ fn main() {
     let window = builder.build(&event_loop).expect("window");
     glass::set_icon(&window);
     mark("window created");
-    let backdrop = glass::apply(&window, &settings.backdrop, is_dark(&settings.theme));
-    glass::set_window_opacity(&window, settings.window_opacity);
+    let backdrop = glass::apply(&window, backdrop_of(&settings), is_dark(&settings.theme));
     mark("backdrop applied");
 
     // Show the window right away with a skeleton of the UI; the WebView2 engine
@@ -477,6 +476,12 @@ fn privacy_of(s: &Settings) -> blocker::Privacy {
     }
 }
 
+/// The backdrop the window actually asks for. The Edge skin is opaque by design,
+/// so it never puts blur behind the chrome, whatever the backdrop setting says.
+fn backdrop_of(s: &Settings) -> &str {
+    if s.theme == "edge" { "none" } else { &s.backdrop }
+}
+
 fn theme_of(s: &str) -> Theme {
     match s {
         "dark" | "edge" => Theme::Dark,
@@ -578,7 +583,6 @@ impl App {
         let window = window_builder().with_inner_size(size).with_position(at).build(target).ok()?;
         glass::set_icon(&window);
         glass::apply(&window, &self.settings.backdrop, is_dark(&self.settings.theme));
-        glass::set_window_opacity(&window, self.settings.window_opacity);
         let serial = self.next_serial;
         self.next_serial += 1;
         let chrome = chrome_view(&window, &mut self.ctx, &self.proxy, &self.settings, serial).ok()?;
@@ -1376,10 +1380,7 @@ impl App {
     fn apply_to_window(&mut self, old: &Settings) {
         let s = &self.settings;
         if old.backdrop != s.backdrop || old.theme != s.theme {
-            self.backdrop = glass::apply(&self.w.window, &s.backdrop, is_dark(&s.theme));
-        }
-        if old.window_opacity != s.window_opacity {
-            glass::set_window_opacity(&self.w.window, s.window_opacity);
+            self.backdrop = glass::apply(&self.w.window, backdrop_of(s), is_dark(&s.theme));
         }
         if old.page_zoom != s.page_zoom {
             for v in self.w.tabs.iter().filter_map(|t| t.view.as_ref()) {
@@ -2164,10 +2165,6 @@ impl App {
                 }
             }
             "shieldInfo" => self.send_shield_info(),
-            "winOpacity" => {
-                let v = m["v"].as_u64().unwrap_or(100).min(100) as u8;
-                glass::set_window_opacity(&self.w.window, v);
-            }
             "list" => self.send_list(&s("kind"), &s("q")),
             "suggest" => {
                 let q = s("q");

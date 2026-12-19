@@ -73,6 +73,11 @@ const S = {
 const cur = () => S.tabs.find((t) => t.id === S.active);
 const ENGINES = { google: 'Google', duckduckgo: 'DuckDuckGo', bing: 'Bing', brave: 'Brave Search', startpage: 'Startpage', ecosia: 'Ecosia' };
 const mq = matchMedia('(prefers-color-scheme: dark)');
+// ---- language ---------------------------------------------------------------
+// Declared up here so anything that formats a date can read it; the dictionary and
+// the translation pass itself live at the end of the file.
+let LANG = 'en';
+function LOC() { return LANG === 'zh' ? 'zh-CN' : undefined; }
 
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const pretty = (u) => {
@@ -174,6 +179,9 @@ function applyLook() {
   // The Edge skin is its own palette; it is a dark theme underneath.
   root.dataset.mode = s.theme === 'system' ? (mq.matches ? 'dark' : 'light') : s.theme === 'edge' ? 'dark' : s.theme;
   root.dataset.skin = s.theme === 'edge' ? 'edge' : '';
+  LANG = s.language === 'zh' ? 'zh' : 'en';
+  root.lang = LANG === 'zh' ? 'zh-CN' : 'en';
+  if (LANG === 'en') i18nRestore(); else i18nSoon();
   root.dataset.backdrop = S.backdrop;
   root.toggleAttribute('data-compact', !!s.compact);
   root.toggleAttribute('data-calm', !!s.reduce_motion);
@@ -716,7 +724,7 @@ for (const b of document.querySelectorAll('#win button')) b.onclick = () => send
 let toastT;
 function toast(text) {
   const c = $('#chip');
-  c.textContent = text; c.classList.add('on');
+  c.textContent = tr(text); c.classList.add('on');
   clearTimeout(toastT); toastT = setTimeout(() => c.classList.remove('on'), 2200);
 }
 
@@ -1121,8 +1129,8 @@ $('#scrim').addEventListener('mousedown', () => {
 
 function tickClock() {
   const d = new Date();
-  $('#time').textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  $('#date').textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  $('#time').textContent = d.toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' });
+  $('#date').textContent = d.toLocaleDateString(LOC(), { weekday: 'long', month: 'long', day: 'numeric' });
 }
 tickClock();
 setInterval(() => { if (S.blank) tickClock(); }, 10000);
@@ -1486,7 +1494,7 @@ function dayLabel(ts) {
   const diff = Math.round((today - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
   if (diff <= 0) return 'Today';
   if (diff === 1) return 'Yesterday';
-  return d.toLocaleDateString([], { weekday: diff < 7 ? 'long' : undefined, month: 'short', day: 'numeric' });
+  return d.toLocaleDateString(LOC(), { weekday: diff < 7 ? 'long' : undefined, month: 'short', day: 'numeric' });
 }
 function renderList(kind, items) {
   const body = $('#side-body');
@@ -1659,13 +1667,17 @@ const SECTIONS = [
     ['Glass', [
       { k: 'backdrop', label: 'Backdrop', type: 'seg', opts: [['blur', 'Blur'], ['acrylic', 'Acrylic'], ['mica', 'Mica'], ['none', 'Solid']], hint: backdropHint },
       { k: 'tint', label: 'Background opacity', desc: 'Lower shows more of what is behind the window', type: 'range', min: 0, max: 100, unit: '%' },
-      { k: 'window_opacity', label: 'Window opacity', desc: 'Fades the whole window, websites included', type: 'range', min: 20, max: 100, unit: '%' },
     ]],
     ['Layout', [
       { k: 'radius', label: 'Roundness', type: 'range', min: 0, max: 24, unit: 'px' },
       { k: 'compact', label: 'Compact layout', desc: 'Tabs and address bar share one row', type: 'toggle' },
       { k: 'rounded_pages', label: 'Rounded page corners', type: 'toggle' },
       { k: 'reduce_motion', label: 'Reduce motion', desc: 'Turn off animations', type: 'toggle' },
+    ]],
+  ] },
+  { id: 'language', icon: 'globe', title: 'Language', groups: [
+    ['Language', [
+      { k: 'language', label: 'Language', desc: 'Language of Lurt itself. Pages you visit are not affected', type: 'seg', opts: [['en', 'English'], ['zh', '中文']], kw: 'language chinese english 中文 英文 语言' },
     ]],
   ] },
   { id: 'start', icon: 'grid', title: 'Start page', groups: [
@@ -1840,7 +1852,7 @@ function searchSettings(q) {
   if (!words.length) return [];
   const seen = new Set();
   return settingsIndex()
-    .map((r) => ({ ...r, text: r.text + ' ' + (SEARCH_KW[r.sec.id] || '') }))
+    .map((r) => ({ ...r, text: r.text + ' ' + (SEARCH_KW[r.sec.id] || '') + ' ' + [r.label, r.desc, r.group, r.sec.title].map((x) => ZH[String(x || '').trim()] || '').join(' ') }))
     .filter((r) => words.every((w) => r.text.includes(w)))
     .map((r) => ({ ...r, score: words.reduce((n, w) => n + (r.label.toLowerCase().includes(w) ? 2 : 0), 0) }))
     .sort((a, b) => b.score - a.score)
@@ -2163,8 +2175,6 @@ function bindSettings(el, active, ownActions) {
     if (t.type === 'range') {
       t.style.setProperty('--p', ((t.value - t.min) / (t.max - t.min)) * 100 + '%');
       t.closest('.set').querySelector('.val').textContent = t.value + t.dataset.unit;
-      // Window opacity is applied natively: preview it live while dragging.
-      if (k === 'window_opacity') send({ t: 'winOpacity', v: +t.value });
       setSetting(k, +t.value, { lazy: true });
     } else if (t.tagName === 'TEXTAREA' || t.type === 'text' || t.type === 'color') {
       setSetting(k, t.value, { lazy: true });
@@ -2545,7 +2555,7 @@ function dayLabel(sec) {
   const days = Math.round((t - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
-  return d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: d.getFullYear() === t.getFullYear() ? undefined : 'numeric' });
+  return d.toLocaleDateString(LOC(), { weekday: 'long', month: 'long', day: 'numeric', year: d.getFullYear() === t.getFullYear() ? undefined : 'numeric' });
 }
 function dlShown() {
   const q = S.dlQ.trim().toLowerCase();
@@ -2702,3 +2712,369 @@ addEventListener('mousedown', (e) => {
 }, true);
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.overlay === 'star-open') { e.preventDefault(); closeStar(true); } });
 addEventListener('resize', () => S.overlay === 'star-open' && placeStar());
+
+// ---- language ---------------------------------------------------------------
+// The UI is written in English and translated in the DOM, so every render path,
+// every Rust message and every menu gets the same treatment without a second copy
+// of the markup. A string with no entry here simply stays English.
+const ZH = {
+  // Sections, groups, page titles
+  'Your data': '你的数据',
+  'Appearance': '外观',
+  'Language': '语言',
+  'Start page': '起始页',
+  'Bookmarks': '收藏夹',
+  'Browsing': '浏览',
+  'Privacy & trackers': '隐私与跟踪防护',
+  'Extensions': '扩展',
+  'Downloads': '下载',
+  'Performance': '性能',
+  'Mods': '模组',
+  'About': '关于',
+  'Settings': '设置',
+  'Search': '搜索',
+  'What Lurt saves on this PC': 'Lurt 在本机保存了什么',
+  'Lurt profile': 'Lurt 配置',
+  'Start over': '重新开始',
+  'Page zoom': '页面缩放',
+  'Theme': '主题',
+  'Glass': '毛玻璃',
+  'Layout': '布局',
+  'Favourites': '常用网站',
+  'Removed sites': '已移除的网站',
+  'Show': '显示',
+  'Bookmarks bar': '收藏夹栏',
+  'Your bookmarks': '你的收藏夹',
+  'Open with': '打开方式',
+  'Startup': '启动',
+  'Protection level': '保护级别',
+  'Blocking': '拦截',
+  'Tracking': '跟踪',
+  'Fingerprinting': '指纹识别',
+  'Connection': '连接',
+  'Site permissions': '网站权限',
+  'Private browsing': '隐私浏览',
+  'Delete when Lurt closes': '关闭 Lurt 时删除',
+  'History': '历史记录',
+  'Clear browsing data': '清除浏览数据',
+  'Translator': '翻译',
+  'Where downloads go': '下载位置',
+  'File types': '文件类型',
+  'Import from browsers on this PC': '从本机浏览器导入',
+  'Passwords & forms': '密码与表单',
+  'Memory': '内存',
+  'Browser style': '浏览器样式',
+  'Mods folder': '模组文件夹',
+  'Paused sites': '已暂停的网站',
+  'Engine': '引擎',
+  'Trackers': '跟踪器',
+
+  // Settings: labels and descriptions
+  'Language of Lurt itself. Pages you visit are not affected': 'Lurt 界面本身的语言，不影响你访问的网页',
+  'What gets saved': '保存了哪些数据',
+  'Back up Lurt settings': '备份 Lurt 设置',
+  'Delete all browser data': '删除全部浏览器数据',
+  'How big websites are shown. Ctrl + scroll, Ctrl + / - and Ctrl 0 work too': '网站显示的大小。也可用 Ctrl + 滚轮、Ctrl + / - 和 Ctrl 0',
+  'Mode': '模式',
+  'Accent color': '强调色',
+  'Backdrop': '背景效果',
+  'Background opacity': '背景不透明度',
+  'Roundness': '圆角',
+  'Compact layout': '紧凑布局',
+  'Tabs and address bar share one row': '标签栏与地址栏放在同一行',
+  'Rounded page corners': '页面圆角',
+  'Reduce motion': '减少动画',
+  'Turn off animations': '关闭动画',
+  'Clock and date': '时钟与日期',
+  'Show the bookmarks bar': '显示收藏夹栏',
+  'Ctrl+Shift+B shows or hides it': 'Ctrl+Shift+B 可显示或隐藏',
+  'Show all bookmarks': '查看全部收藏',
+  'Import bookmarks': '导入收藏',
+  'Open web files with Lurt': '用 Lurt 打开网页文件',
+  'Search engine': '搜索引擎',
+  'Used when you type words in the address bar': '在地址栏输入文字时使用',
+  'In private windows': '隐私窗口中使用',
+  "Google often asks private windows to prove you're human": 'Google 常要求隐私窗口先完成人机验证',
+  "Reopen last session's tabs": '重新打开上次的标签页',
+  'Home button opens': '主页按钮打开',
+  'Leave empty for the start page': '留空则打开起始页',
+  'Filter lists': '过滤列表',
+  'Block ads & trackers': '拦截广告与跟踪器',
+  'Tracking prevention': '跟踪防护',
+  'Built into the engine; Strict may break some sites': '内置于内核；严格模式可能让部分网站出错',
+  'Update filter lists': '更新过滤列表',
+  'Clean tracking from links': '清除链接中的跟踪参数',
+  'Removes utm_, fbclid, gclid and other tracking tags from addresses you open': '从打开的网址中去掉 utm_、fbclid、gclid 等跟踪标记',
+  'Ask sites not to sell or share my data': '要求网站不出售或共享我的数据',
+  'Sends Global Privacy Control and Do Not Track. Reloads open tabs': '发送 Global Privacy Control 与 Do Not Track。会重新加载已打开的标签页',
+  'Block link-click pings': '拦截链接点击上报',
+  'Stops pages reporting which links you click (hyperlink auditing)': '阻止网页上报你点击了哪些链接（超链接审计）',
+  'Resist fingerprinting': '抵抗指纹识别',
+  'Hides your graphics card and CPU details and adds invisible noise to canvas and audio reads, different for every site. A few sites may act up. Reloads open tabs': '隐藏显卡与 CPU 信息，并给 canvas 和音频读取加入每个网站都不同的不可见噪声。少数网站可能出错。会重新加载已打开的标签页',
+  'Use HTTPS when possible': '优先使用 HTTPS',
+  "Loads http:// sites securely, back to HTTP only if a site doesn't support it": '以安全方式打开 http:// 网站，仅当网站不支持时才退回 HTTP',
+  'Secure DNS': '加密 DNS',
+  "Encrypts the lookups that turn site names into addresses, so your network can't see them. Applies after restarting Lurt": '加密把域名解析成地址的查询，网络上看不到你访问了哪些网站。重启 Lurt 后生效',
+  'Protect my IP address in calls': '通话中保护我的 IP 地址',
+  'WebRTC uses only your main connection: no local addresses, and it stays behind a VPN. Applies after restarting Lurt': 'WebRTC 只使用你的主连接：不暴露本地地址，并且留在 VPN 后面。重启 Lurt 后生效',
+  'Location': '位置',
+  'Camera': '摄像头',
+  'Microphone': '麦克风',
+  'Notifications': '通知',
+  'Always open private tabs': '总是打开隐私标签页',
+  "New tabs keep no history and their cookies go when the last private tab closes. Sites you're signed in to will ask you to sign in again": '新标签页不留历史记录，最后一个隐私标签页关闭时 Cookie 会被清除。已登录的网站会要求重新登录',
+  'Cookies, site data and cache': 'Cookie、网站数据与缓存',
+  'Signs you out of sites. Passwords stay': '会退出网站登录，密码仍然保留',
+  'Delete history automatically': '自动删除历史记录',
+  'Pages older than this are removed, checked every hour': '超过这个时长的记录会被删除，每小时检查一次',
+  'Clear history': '清除历史记录',
+  'Clear cookies & cache': '清除 Cookie 与缓存',
+  'Translate pages': '翻译网页',
+  'Adds a Translate button to pages in other languages. The page text you translate is sent to Google Translate. Reloads open tabs': '在其他语言的网页上加一个翻译按钮。你翻译的网页文字会发送给 Google 翻译。会重新加载已打开的标签页',
+  'Translate into': '翻译为',
+  'Translate automatically': '自动翻译',
+  'Sends the text of every page in another language to Google without asking, including pages you are signed in to. Private tabs always ask': '不经询问就把其他语言网页的文字发送给 Google，包括你已登录的页面。隐私标签页始终会先询问',
+  'Download folder': '下载文件夹',
+  'Ask where to save each file': '每个文件都询问保存位置',
+  'Shows a Save as window for every download': '每次下载都弹出“另存为”',
+  'File type rules': '文件类型规则',
+  'Offer to save passwords': '询问是否保存密码',
+  "Saved in Lurt's profile on this PC": '保存在本机的 Lurt 配置中',
+  'Autofill forms': '自动填充表单',
+  'Addresses and other details you type': '你输入过的地址和其他信息',
+  'Sleep background tabs': '休眠后台标签页',
+  'Frees memory; the tab reloads when you return': '释放内存，切回时重新加载',
+  'Fewer processes': '减少进程数',
+  'Embedded frames from other sites (ads, payment and video embeds) share their page\'s process instead of one each. Uses less memory, with less isolation between sites. Applies after restarting Lurt.': '来自其他网站的嵌入框架（广告、支付、视频）与其页面共用进程。内存更省，但网站之间隔离更弱。重启 Lurt 后生效。',
+  'Custom CSS': '自定义 CSS',
+  'Applied live. Try: :root { --r: 22px }': '实时生效。试试：:root { --r: 22px }',
+  'Open from browsers on this PC': '从本机浏览器打开',
+
+  // Values in segmented controls and menus
+  'System': '跟随系统',
+  'Light': '浅色',
+  'Dark': '深色',
+  'Blur': '模糊',
+  'Acrylic': '亚克力',
+  'Mica': '云母',
+  'Solid': '纯色',
+  'Always': '总是',
+  'Start page only': '仅起始页',
+  'Hidden': '隐藏',
+  'Same as above': '同上',
+  'Off (use Windows)': '关闭（使用系统）',
+  'Never': '从不',
+  'After 5 min': '5 分钟后',
+  'After 15 min': '15 分钟后',
+  'After 30 min': '30 分钟后',
+  'After 1 hour': '1 小时后',
+  'Ask': '询问',
+  'Block': '阻止',
+  'Allow': '允许',
+  'Ask where to save': '询问保存位置',
+  'Open when finished': '完成后打开',
+  'Strict': '严格',
+  'Balanced': '均衡',
+  'Basic': '基本',
+  'Off': '关闭',
+  'Custom': '自定义',
+  'Custom…': '自定义…',
+  'Clear list': '清空列表',
+  'Reset': '重置',
+  'Save': '保存',
+  'Cancel': '取消',
+  'Delete': '删除',
+  'Edit': '编辑',
+  'Edit…': '编辑…',
+  'Add': '添加',
+  'Done': '完成',
+  'Remove': '移除',
+  'Open': '打开',
+  'Name': '名称',
+  'Type': '类型',
+  'Address': '地址',
+  'Folder': '文件夹',
+  'Empty folder': '空文件夹',
+  'Downloads normally': '正常下载',
+  'Asks where to save it': '询问保存位置',
+  'Opens the file when it finishes': '下载完成后打开',
+  'Never downloaded': '从不下载',
+
+  // Chrome and tooltips
+  'New tab': '新建标签页',
+  'New tab (Ctrl+T)': '新建标签页 (Ctrl+T)',
+  'Back (Alt+Left)': '后退 (Alt+←)',
+  'Forward (Alt+Right)': '前进 (Alt+→)',
+  'Reload (F5)': '重新加载 (F5)',
+  'Home': '主页',
+  'Search or enter address': '搜索或输入地址',
+  'Bookmark (Ctrl+D)': '收藏 (Ctrl+D)',
+  'Ad & tracker blocking': '广告与跟踪器拦截',
+  'Tab volume': '标签页音量',
+  'Bookmarks, history & trackers': '收藏夹、历史记录与跟踪器',
+  'Settings (Ctrl+,)': '设置 (Ctrl+,)',
+  'Minimize': '最小化',
+  'Maximize': '最大化',
+  'Close': '关闭',
+  'Close (Esc)': '关闭 (Esc)',
+  'Close (Ctrl+W)': '关闭 (Ctrl+W)',
+  'Add a favourite': '添加常用网站',
+  'Search history': '搜索历史记录',
+  'Search settings': '搜索设置',
+  'Zoom in': '放大',
+  'Zoom out': '缩小',
+  'More bookmarks': '更多收藏',
+  'Open Downloads folder': '打开下载文件夹',
+  'Use Downloads': '使用“下载”文件夹',
+  'Resume blocking': '恢复拦截',
+  'Custom color': '自定义颜色',
+  'Open in new tab': '在新标签页中打开',
+  'Copy link': '复制链接',
+  'Add bookmark…': '添加书签…',
+  'Add this page': '添加此页',
+  'Add this page here': '把此页添加到这里',
+  'Add to favourites': '添加到常用网站',
+  'Remove from favourites': '从常用网站移除',
+  'Remove from start page': '从起始页移除',
+  'Show on the start page again': '重新显示在起始页',
+  'Rename…': '重命名…',
+  'New folder…': '新建文件夹…',
+  'New folder': '新建文件夹',
+  'New folder inside…': '在此新建文件夹…',
+  'New private window': '新建隐私窗口',
+  'New private window  (Ctrl+Shift+N)': '新建隐私窗口  (Ctrl+Shift+N)',
+  'Open tabs': '打开的标签页',
+  'Bookmarks and folders': '收藏与文件夹',
+  'Bookmarks and history': '收藏与历史记录',
+  'Drag them on the bar to reorder, right-click for more': '在栏上拖动可排序，右键有更多操作',
+  'Pin your own sites to the start page. You can also right-click any tile there.': '把你常用的网站固定到起始页，也可以在起始页右键任意图标。',
+  'Sites you remove from the start page show up here, so you can bring them back.': '从起始页移除的网站会出现在这里，可以再放回去。',
+  'Files you download appear here': '下载的文件会出现在这里',
+  'Files in the mods folder stay.': 'mods 文件夹里的文件不会删除。',
+  'Nothing here yet': '这里还是空的',
+  'Bookmark removed': '已移除书签',
+  'Bookmark saved': '已保存书签',
+
+  // Start page and dialogs
+  'About': '关于',
+  'This deletes, for good:': '以下内容将被永久删除：',
+  'Delete everything': '全部删除',
+  'Saved passwords and autofill': '已保存的密码与自动填充',
+  'Your settings and start page favourites': '你的设置与起始页常用网站',
+  'Loading...': '加载中…',
+  'Loading details...': '正在加载详情…',
+  'Checking...': '检查中…',
+  'Looking for browsers...': '正在查找浏览器…',
+  'No Chrome, Edge, Brave, Vivaldi or Opera profiles found on this PC.': '本机没有找到 Chrome、Edge、Brave、Vivaldi 或 Opera 的配置。',
+  'Open a website to see what gets blocked.': '打开一个网站，就能看到拦截了什么。',
+  'Nothing blocked yet. Trackers that load later show up here.': '还没有拦截记录。之后加载的跟踪器会显示在这里。',
+  'Nothing blocked yet. Trackers that load later will show up here.': '还没有拦截记录。之后加载的跟踪器会显示在这里。',
+  'Block on this site': '在此网站拦截',
+  'Blocked on this page': '此页已拦截',
+  'Blocking is paused on these sites': '在这些网站上暂停了拦截',
+  'Off for every site': '对所有网站关闭',
+  'More in Trackers': '更多在跟踪器面板',
+  'A light, fast glass browser written in Rust, running on Microsoft Edge WebView2.': '一个用 Rust 写的轻快浏览器，运行在 Microsoft Edge WebView2 上。',
+  'No rules yet: every file type downloads normally.': '还没有规则：所有文件类型都正常下载。',
+  "Save Lurt's settings to a file and load them on another PC or after reinstalling.": '把 Lurt 设置保存成文件，可换电脑或重装后载入。',
+  'Your own mix of the settings below': '你自己组合下面的设置',
+  'Import all': '全部导入',
+  'Press': '按',
+  'Listed under "Open with" for .htm, .html, .shtml, .xhtml, .svg and .url files.': '已列在 .htm、.html、.shtml、.xhtml、.svg 和 .url 文件的“打开方式”里。',
+  'The Microsoft Store copy handles this itself.': '商店版由系统自己处理。',
+};
+
+// Text that Rust builds at run time: patterns rather than exact strings.
+const ZH_RULES = [
+  [/^All browser data deleted$/, '已删除全部浏览器数据'],
+  [/^History cleared$/, '历史记录已清除'],
+  [/^Cookies, cache and site data cleared$/, '已清除 Cookie、缓存与网站数据'],
+  [/^Filter lists updated$/, '过滤列表已更新'],
+  [/^Updating filter lists\.\.\.$/, '正在更新过滤列表…'],
+  [/^Couldn't download filter lists\. Blocking is off until it can\.$/, '过滤列表下载失败，拦截已关闭'],
+  [/^Restart Lurt to apply this$/, '重启 Lurt 后生效'],
+  [/^Settings loaded$/, '设置已载入'],
+  [/^Settings saved to (.+)$/, '设置已保存到 $1'],
+  [/^Mods reloaded$/, '模组已重新加载'],
+  [/^Lurt listed under Open with$/, 'Lurt 已加入“打开方式”'],
+  [/^Lurt removed from the Open with list$/, '已从“打开方式”里移除 Lurt'],
+  [/^Couldn't open a new window$/, '无法打开新窗口'],
+  [/^Couldn't save settings: (.+)$/, '无法保存设置：$1'],
+  [/^That file doesn't contain Lurt settings$/, '这个文件不含 Lurt 设置'],
+  [/^The file was moved or deleted$/, '文件已被移动或删除'],
+  [/^Blocking on (.+)$/, '已在 $1 上拦截'],
+  [/^Blocking paused on (.+)$/, '已在 $1 上暂停拦截'],
+  [/^Downloading (.+)$/, '正在下载 $1'],
+  [/^Deleted (\d+) old history entries$/, '已删除 $1 条旧历史记录'],
+  [/^Zoom (\d+)%$/, '缩放 $1%'],
+  [/^(\d+) filter lists on, pick them below$/, '$1 个过滤列表已启用，可在下方挑选'],
+  [/^No settings match “(.+)”\.$/, '没有匹配“$1”的设置'],
+  [/^Importing from (.+)…$/, '正在从 $1 导入…'],
+];
+
+const EN = new WeakMap();
+
+function tr(s) {
+  if (!s || LANG === 'en') return s;
+  const t = ZH[s.trim()];
+  if (t) return s.replace(s.trim(), t);
+  for (const [re, to] of ZH_RULES) if (re.test(s.trim())) return s.trim().replace(re, to);
+  return s;
+}
+
+let i18nTimer = 0, i18nBusy = false;
+function i18nSoon() {
+  if (LANG === 'en' || i18nTimer) return;
+  i18nTimer = setTimeout(() => { i18nTimer = 0; i18nPass(); }, 0);
+}
+
+function i18nPass() {
+  if (LANG === 'en' || i18nBusy) return;
+  const root = $('#app');
+  if (!root) return;
+  i18nBusy = true;
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const edits = [];
+  while (walk.nextNode()) {
+    const n = walk.currentNode, p = n.parentElement;
+    if (!p || p.closest('script, style, textarea, input')) continue;
+    const v = tr(n.nodeValue);
+    if (v === n.nodeValue) continue;
+    const was = EN.get(n);
+    if (was === undefined) EN.set(n, n.nodeValue);
+    edits.push([n, v]);
+  }
+  for (const [n, v] of edits) n.nodeValue = v;
+  for (const el of root.querySelectorAll('[title], [placeholder], [aria-label]')) {
+    for (const a of ['title', 'placeholder', 'aria-label']) {
+      const v = el.getAttribute(a);
+      if (!v) continue;
+      const t = tr(v);
+      if (t === v) continue;
+      const was = EN.get(el) || {};
+      if (!(a in was)) { was[a] = v; EN.set(el, was); }
+      el.setAttribute(a, t);
+    }
+  }
+  i18nBusy = false;
+}
+
+// Back to English: put back exactly what the markup said, no retranslation.
+function i18nRestore() {
+  const root = $('#app');
+  if (!root) return;
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const edits = [];
+  while (walk.nextNode()) {
+    const n = walk.currentNode, was = EN.get(n);
+    if (was !== undefined && was !== n.nodeValue) edits.push([n, was]);
+  }
+  for (const [n, v] of edits) n.nodeValue = v;
+  for (const el of root.querySelectorAll('[title], [placeholder], [aria-label]')) {
+    const was = EN.get(el);
+    if (!was) continue;
+    for (const a in was) el.setAttribute(a, was[a]);
+  }
+}
+
+new MutationObserver(() => i18nSoon()).observe($('#app'), { childList: true, subtree: true, characterData: true });

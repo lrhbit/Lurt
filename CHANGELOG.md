@@ -2,6 +2,20 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.0.2] - 2026-12-20
+
+### Added
+
+- **Language: English and 中文.** Settings > Language. The whole chrome is translated in place: settings, panels, menus, dialogs, tooltips, placeholders and the date, plus the messages that come from the Rust side. Chinese settings search works too.
+
+### Removed
+
+- The Window opacity slider (Settings > Appearance > Glass). It faded the entire window, pages included, which only ever made the browser harder to read.
+
+### Changed
+
+- The Edge theme asks Windows for no backdrop at all, so no blur is computed behind a skin that is opaque anyway.
+
 ## [1.0.1] - 2026-12-20
 
 ### Changed
