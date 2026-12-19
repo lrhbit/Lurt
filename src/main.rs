@@ -1960,13 +1960,7 @@ impl App {
                     return;
                 }
                 self.translating += 1;
-                let job = extensions::Translator {
-                    kind: self.settings.translate_engine.clone(),
-                    base: self.settings.translate_base.clone(),
-                    key: self.settings.translate_key.clone(),
-                    model: self.settings.translate_model.clone(),
-                    to: extensions::target(&self.settings),
-                };
+                let job = extensions::Translator { to: extensions::target(&self.settings) };
                 extensions::translate(id, request, texts, job, self.proxy.clone());
             }
             "trState" if self.settings.translate => {

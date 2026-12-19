@@ -2,6 +2,13 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.2.0] - 2026-12-20
+
+### Removed
+
+- Every translation service that did not work: Google's (blocked in China), Microsoft's Edge token (the endpoint is gone), XY-API, and the bring-your-own-key chat model with its API address, model and key settings. One service remains — Yandex — and the settings page is down to two switches and the target language.
+- A profile that still had the old `en` default switches to "same as the interface" once, so the target really is the language you use Lurt in.
+
 ## [1.1.1] - 2026-12-20
 
 ### Fixed

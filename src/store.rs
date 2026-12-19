@@ -100,17 +100,14 @@ pub struct Settings {
     /// Extension: translate pages into `translate_to`, a language code like "en", or
     /// "ui" to follow the interface language.
     pub translate: bool,
-    /// "auto" (the free services) | "api" (your own OpenAI-compatible endpoint).
-    pub translate_engine: String,
-    /// The endpoint, for "api": e.g. https://api.deepseek.com/v1
-    pub translate_base: String,
-    pub translate_key: String,
-    pub translate_model: String,
     pub translate_to: String,
     /// Translate foreign pages without waiting for the button.
     pub translate_auto: bool,
     /// Sites (hosts) the translator leaves alone.
     pub translate_off: Vec<String>,
+    /// Set once the "translate into the interface language" default has been applied.
+    /// Profiles written before 1.1.0 were all pinned to English by the old default.
+    pub target_seen: bool,
 }
 
 /// What to do with downloads of one file type.
@@ -206,13 +203,10 @@ impl Default for Settings {
             translate: false,
             file_manager: "auto".into(),
             file_manager_exe: String::new(),
-            translate_engine: "auto".into(),
-            translate_base: "https://api.deepseek.com/v1".into(),
-            translate_key: String::new(),
-            translate_model: "deepseek-chat".into(),
             translate_to: "ui".into(),
             translate_auto: false,
             translate_off: Vec::new(),
+            target_seen: false,
         }
     }
 }
@@ -430,10 +424,19 @@ impl Store {
     // ---- settings & session -------------------------------------------------
 
     pub fn load_settings(&self) -> Settings {
-        fs::read_to_string(self.dir.join("settings.json"))
+        let mut s: Settings = fs::read_to_string(self.dir.join("settings.json"))
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        // Only once: an older profile's "en" was the old default, not a choice, so it
+        // starts following the interface instead.
+        if !s.target_seen {
+            if s.translate_to == "en" {
+                s.translate_to = "ui".into();
+            }
+            s.target_seen = true;
+        }
+        s
     }
 
     pub fn save_settings(&self, s: &Settings) {
