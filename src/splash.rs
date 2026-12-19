@@ -47,6 +47,8 @@ pub fn system_dark() -> bool {
 /// What the skeleton should look like; mirrors the CSS layout in ui/style.css.
 pub struct Look {
     pub dark: bool,
+    /// The Edge skin: flat bands instead of floating glass, flush page area.
+    pub flat: bool,
     /// Background alpha, same formula as `--tint` in the UI.
     pub tint: f32,
     pub radius: f32,
@@ -341,14 +343,16 @@ fn paint(w: i32, h: i32, look: &Look) -> (Vec<u32>, Vec<u8>) {
     let s = look.scale;
     // Opaque, in the colors the finished UI settles on. A see-through skeleton showed
     // whatever was behind the not-yet-painted window, which looked washed out.
-    let (base, page, glass, bone) = if look.dark {
+    let (base, page, glass, bone) = if look.flat {
+        ((32, 32, 32), (32, 32, 32), (43, 43, 43), (255, 255, 255))
+    } else if look.dark {
         ((20, 21, 25), (27, 29, 34), (255, 255, 255), (255, 255, 255))
     } else {
         ((222, 226, 234), (232, 235, 242), (255, 255, 255), (20, 30, 60))
     };
     let _ = look.tint;
-    let (glass_a, bone_a) = if look.dark { (0.07, 0.07) } else { (0.6, 0.07) };
-    let r = look.radius;
+    let (glass_a, bone_a) = if look.flat { (1.0, 0.09) } else if look.dark { (0.07, 0.07) } else { (0.6, 0.07) };
+    let r = if look.flat { 8.0 } else { look.radius };
     // Laid out in CSS pixels, mirroring ui/style.css; `rect` scales to the screen.
     let (cw, ch) = (w as f32 / s, h as f32 / s);
     let mut rect = |x: f32, y: f32, ww: f32, hh: f32, rad: f32, rgb: (u8, u8, u8), a: f32, sk: bool| {
@@ -373,7 +377,64 @@ fn paint(w: i32, h: i32, look: &Look) -> (Vec<u32>, Vec<u8>) {
     };
 
     let top;
-    if look.compact {
+    if look.flat {
+        // Edge skin: a 40px tab strip on the window colour, a 44px toolbar band under
+        // it, and the page running flush to every edge.
+        const STRIP: f32 = 40.0;
+        const BAR: f32 = 44.0;
+        rect(0.0, STRIP, cw, BAR, 0.0, glass, 1.0, false);
+        let count = look.tabs.max(1);
+        let room = (cw - 8.0 - 138.0 - 40.0).max(42.0);
+        let tw = (room / count as f32).clamp(42.0, 240.0);
+        let mut x = 8.0;
+        for i in 0..count {
+            if x + tw > cw - 138.0 {
+                break;
+            }
+            rect(x, 0.0, tw, STRIP, 8.0, glass, if i == 0 { 1.0 } else { 0.0 }, i == 0);
+            rect(x + 12.0, 13.0, 14.0, 14.0, 4.0, bone, bone_a, true);
+            if tw >= 74.0 {
+                rect(x + 34.0, 15.0, (tw - 70.0).min(70.0), 10.0, 5.0, bone, bone_a, true);
+            }
+            x += tw;
+        }
+        rect(x + 3.0, 5.0, 30.0, 30.0, 4.0, bone, bone_a * 0.7, true);
+        for i in 0..3 {
+            let wx = cw - 138.0 + i as f32 * 46.0;
+            rect(wx + 18.0, 15.0, 10.0, 10.0, 2.0, bone, bone_a * 1.4, true);
+        }
+        // Toolbar: four nav buttons, the address field in the middle, four actions.
+        for i in 0..4 {
+            rect(6.0 + i as f32 * 32.0 + 7.0, STRIP + 13.0, 18.0, 18.0, 4.0, bone, bone_a, true);
+        }
+        let side = 6.0 + 4.0 * 32.0 + 8.0;
+        let room_for_bar = (cw - 2.0 * side).max(120.0);
+        let ow = room_for_bar.min(820.0);
+        let ox = side + (room_for_bar - ow) / 2.0;
+        rect(ox, STRIP + 5.0, ow, 34.0, 8.0, (51, 51, 51), 1.0, false);
+        rect(ox + 14.0, STRIP + 17.0, 150.0_f32.min(ow * 0.4), 10.0, 5.0, bone, bone_a, true);
+        for i in 0..4 {
+            let ax = cw - 6.0 - (4 - i) as f32 * 32.0 + 7.0;
+            rect(ax, STRIP + 13.0, 18.0, 18.0, 4.0, bone, bone_a, true);
+        }
+        top = if look.bm_bar {
+            rect(0.0, STRIP + BAR, cw, 32.0, 0.0, glass, 1.0, false);
+            let mut bx = 8.0;
+            for &bw in &look.shape.bm {
+                if bx + bw > cw - 40.0 {
+                    break;
+                }
+                rect(bx + 7.0, STRIP + BAR + 8.0, 16.0, 16.0, 4.0, bone, bone_a, true);
+                if bw > 40.0 {
+                    rect(bx + 30.0, STRIP + BAR + 11.0, bw - 38.0, 10.0, 5.0, bone, bone_a, true);
+                }
+                bx += bw + 2.0;
+            }
+            STRIP + BAR + 32.0
+        } else {
+            STRIP + BAR
+        };
+    } else if look.compact {
         // One row: nav, address bar, tabs, actions.
         let row_y = 10.0;
         four(&mut rect, 8.0, row_y);
@@ -438,9 +499,15 @@ fn paint(w: i32, h: i32, look: &Look) -> (Vec<u32>, Vec<u8>) {
     }
 
     // Page area.
-    let (vx, vy, vw, vh) = (8.0, top, cw - 16.0, ch - top - 8.0);
-    let pr = r * 0.7;
-    rect(vx - 1.0, vy - 1.0, vw + 2.0, vh + 2.0, pr + 1.0, glass, if look.dark { 0.06 } else { 0.5 }, false);
+    let (vx, vy, vw, vh) = if look.flat {
+        (0.0, top, cw, ch - top)
+    } else {
+        (8.0, top, cw - 16.0, ch - top - 8.0)
+    };
+    let pr = if look.flat { 0.0 } else { r * 0.7 };
+    if !look.flat {
+        rect(vx - 1.0, vy - 1.0, vw + 2.0, vh + 2.0, pr + 1.0, glass, if look.dark { 0.06 } else { 0.5 }, false);
+    }
     rect(vx, vy, vw, vh, pr, page, 1.0, false);
 
     let mx = vx + vw / 2.0;
@@ -508,7 +575,7 @@ mod tests {
         let dir = std::env::var("LURT_SPLASH_OUT").unwrap_or_else(|_| ".".into());
         for (name, dark, blank) in [("dark-start", true, true), ("light-page", false, false)] {
             let (w, h) = (1480, 929);
-            let look = Look { dark, tint: 0.6, radius: 11.0, compact: false, blank, scale: 1.0, tabs: 1, show_clock: true, bm_bar: true, shape: Shape { tiles: vec![34.0, 31.0, 46.0, 75.0, 51.0, 75.0, 56.0, 71.0], bm: vec![168.0], ..Shape::default() } };
+            let look = Look { dark, flat: false, tint: 0.6, radius: 11.0, compact: false, blank, scale: 1.0, tabs: 1, show_clock: true, bm_bar: true, shape: Shape { tiles: vec![34.0, 31.0, 46.0, 75.0, 51.0, 75.0, 56.0, 71.0], bm: vec![168.0], ..Shape::default() } };
             let (px, _) = paint(w, h, &look);
             // Composite over a mid-tone "desktop" so transparency is visible.
             let bg = if dark { 70u32 } else { 160u32 };

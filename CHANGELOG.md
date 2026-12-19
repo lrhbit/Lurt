@@ -2,6 +2,16 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.0.1] - 2026-12-20
+
+### Changed
+
+- **The Edge theme is Edge's layout, not a repaint.** The tab strip is a 40px band on #202020, the toolbar a 44px #2B2B2B band under it, the active tab is #2B2B2B with square bottom corners and flows into the toolbar. Tabs, buttons and the address bar are flush rectangles with 8px corners; no floating pills, gaps, shadows or blur.
+- The page area is flush to the window edges in the Edge theme, with no 8px inset and no rounded card.
+- The start page drops its accent glow: #202020 with a flat boxed search field.
+- Panels, menus and dialogs are solid #2B2B2B with a hairline border instead of glass.
+- The start-up skeleton follows the same flat bands, so there is no colour jump when the UI paints.
+
 ## [1.0.0] - 2026-12-20
 
 Trimmed to what this browser is for, with an Edge look on by default.

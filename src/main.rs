@@ -276,6 +276,7 @@ fn main() {
             size.height as i32,
             &splash::Look {
                 dark,
+                flat: settings.theme == "edge",
                 tint,
                 radius: f32::from(settings.radius),
                 compact: settings.compact,
