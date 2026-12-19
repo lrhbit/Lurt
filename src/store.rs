@@ -302,16 +302,74 @@ pub fn next_pos(db: &Connection, parent: i64) -> f64 {
     .map_or(0.0, |p| p + 1.0)
 }
 
+/// Can this copy write there? Read-only installs (Program Files, WindowsApps) say no.
+fn writable(dir: &Path) -> bool {
+    if fs::create_dir_all(dir).is_err() {
+        return false;
+    }
+    let probe = dir.join(".write-test");
+    match fs::write(&probe, b"") {
+        Ok(_) => {
+            let _ = fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+/// Sans-IO copy of a profile folder, skipping the WebView2 cache, which is big and
+/// worthless after a move.
+fn copy_profile(from: &Path, to: &Path) {
+    let Ok(entries) = fs::read_dir(from) else { return };
+    for e in entries.flatten() {
+        let name = e.file_name();
+        if name == "WebView" {
+            continue;
+        }
+        let src = e.path();
+        let dst = to.join(&name);
+        if src.is_dir() {
+            if fs::create_dir_all(&dst).is_ok() {
+                copy_profile(&src, &dst);
+            }
+        } else if !dst.exists() {
+            let _ = fs::copy(&src, &dst);
+        }
+    }
+}
+
 impl Store {
-    /// The profile folder. LURT_DATA points it elsewhere (benchmarks, portable installs).
+    /// The profile folder: `Lurt data` next to the exe, so an unzipped copy keeps
+    /// everything with it and nothing lands on the system drive behind your back.
+    /// LURT_DATA still wins (benchmarks), and a read-only spot such as Program Files
+    /// or the Store package falls back to the roaming profile.
     pub fn data_dir() -> PathBuf {
-        std::env::var_os("LURT_DATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("Lurt"))
+        if let Some(d) = std::env::var_os("LURT_DATA") {
+            return PathBuf::from(d);
+        }
+        if let Some(here) = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|p| p.to_path_buf()))
+        {
+            let dir = here.join("Lurt data");
+            if writable(&dir) {
+                return dir;
+            }
+        }
+        dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("Lurt")
     }
 
     pub fn open() -> Self {
         let dir = Self::data_dir();
+        // First run from a folder: bring along a profile from the old APPDATA place,
+        // so moving the exe doesn't look like losing everything.
+        if !dir.join("lurt.db").exists() {
+            if let Some(old) = dirs::data_dir().map(|d| d.join("Lurt")) {
+                if old != dir && old.join("lurt.db").exists() {
+                    copy_profile(&old, &dir);
+                }
+            }
+        }
         let _ = fs::create_dir_all(dir.join("mods").join("ui"));
         let _ = fs::create_dir_all(dir.join("mods").join("sites"));
         write_mods_readme(&dir.join("mods"));
@@ -342,14 +400,8 @@ impl Store {
     }
 
     pub fn webview_dir() -> PathBuf {
-        // A custom profile (LURT_DATA) keeps its own cookies and cache too.
-        if let Some(d) = std::env::var_os("LURT_DATA") {
-            return PathBuf::from(d).join("WebView");
-        }
-        dirs::data_local_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("Lurt")
-            .join("WebView")
+        // Cookies and cache live with the rest of the profile, never on their own.
+        Self::data_dir().join("WebView")
     }
 
     // ---- settings & session -------------------------------------------------

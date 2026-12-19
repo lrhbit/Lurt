@@ -2,6 +2,16 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.0.4] - 2026-12-20
+
+### Changed
+
+- **The profile lives next to the exe**, in a `Lurt data` folder: settings, history, bookmarks, session, mods and the WebView2 cache all stay with the copy you run, nothing is written to the system drive behind your back. Read-only spots (Program Files, the Store package) still fall back to `%APPDATA%`, and `LURT_DATA` still overrides. A first run in a new folder copies an existing `%APPDATA%\Lurt` profile over, minus the WebView cache.
+
+### Fixed
+
+- Translation coverage: panels, downloads, the blocker and translator popovers, privacy levels, filter-list descriptions, download states, and the sentences that count things (bookmarks, `N history entries`, deleted-after-N-days) now have Chinese.
+
 ## [1.0.3] - 2026-12-20
 
 ### Fixed
