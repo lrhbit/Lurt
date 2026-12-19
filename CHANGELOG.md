@@ -2,6 +2,13 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.1.1] - 2026-12-20
+
+### Fixed
+
+- Yandex's session id is **32 lowercase hex digits**, not a UUID: with dashes Yandex answers 403 `{"code":405,"message":"Session is invalid"}`, which is what every page was hitting. The id is now made once per run and reused, a stale one is thrown away on 405 and the ask repeated with a new one, and `code` is read before the text instead of being trusted.
+- Language codes lose their region on the way to Yandex: `zh-CN` and `zh-TW` both become `zh`, same as the reference implementation does.
+
 ## [1.1.0] - 2026-12-20
 
 ### Changed

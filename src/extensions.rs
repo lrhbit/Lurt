@@ -127,42 +127,51 @@ fn yandex_said(down: bool) {
     }
 }
 
-/// A v4 UUID, the way Yandex wants its `id`: <uuid>-0-0.
-fn uuid4() -> String {
+/// Yandex keys a session on 32 lowercase hex digits, and takes it as `id=<sess>-0-0`.
+/// A UUID with its dashes gets "Session is invalid" (code 405), so this is not one.
+fn hex32() -> String {
     use std::{
         collections::hash_map::RandomState,
         hash::{BuildHasher, Hasher},
         time::{SystemTime, UNIX_EPOCH},
     };
-    let mut bytes = [0u8; 16];
-    for (i, chunk) in bytes.chunks_mut(8).enumerate() {
+    let mut out = String::with_capacity(32);
+    for round in 0..2u64 {
         let mut h = RandomState::new().build_hasher();
         h.write_u128(
             SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
-                ^ ((i as u128) << 96),
+                ^ ((round as u128) << 96),
         );
         h.write_u64(std::process::id() as u64);
-        chunk.copy_from_slice(&h.finish().to_le_bytes());
+        out.push_str(&format!("{:016x}", h.finish()));
     }
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    format!(
-        "{}-{}-{}-{}-{}",
-        &hex[0..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..32]
-    )
+    out
 }
 
-/// Yandex's language codes: plain "zh" for Chinese, the rest as they are.
-fn yandex_lang(to: &str) -> &str {
-    match to {
-        "zh-CN" | "zh-TW" => "zh",
-        other => other,
+/// One session for the life of the program: Yandex remembers the id it has seen.
+static YANDEX_SESS: Mutex<Option<String>> = Mutex::new(None);
+
+fn yandex_sess() -> String {
+    let mut slot = match YANDEX_SESS.lock() {
+        Ok(s) => s,
+        Err(p) => p.into_inner(),
+    };
+    if slot.as_deref().map_or(true, str::is_empty) {
+        *slot = Some(hex32());
     }
+    slot.clone().unwrap_or_default()
+}
+
+/// When Yandex calls our session stale, throw it away so the next try starts a new one.
+fn yandex_forget() {
+    if let Ok(mut slot) = YANDEX_SESS.lock() {
+        *slot = None;
+    }
+}
+
+/// Yandex's language codes carry no region: "zh-CN" is plain "zh".
+fn yandex_lang(to: &str) -> &str {
+    to.split('-').next().unwrap_or("en")
 }
 
 /// Yandex, the way its Android app asks: one form, a `text` field per string, and
@@ -189,7 +198,7 @@ fn yandex(texts: &[String], to: &str) -> Option<Value> {
         }
         let mut form: Vec<(&str, &str)> = texts[at..end].iter().map(|t| ("text", t.as_str())).collect();
         form.push(("lang", lang));
-        let url = format!("{YANDEX_API}?id={}-0-0&srv=android", uuid4());
+        let url = format!("{YANDEX_API}?srv=android&id={}-0-0", yandex_sess());
         let mut r = a
             .post(&url)
             .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
@@ -197,6 +206,15 @@ fn yandex(texts: &[String], to: &str) -> Option<Value> {
             .ok()?;
         let body = r.body_mut().with_config().limit(4 * 1024 * 1024).read_to_string().ok()?;
         let v: Value = serde_json::from_str(&body).ok()?;
+        match v.get("code").and_then(Value::as_i64) {
+            Some(200) => {}
+            Some(405) => {
+                // The session went stale: a fresh one gets its own chance.
+                yandex_forget();
+                return None;
+            }
+            _ => return None,
+        }
         let got = v.get("text")?.as_array()?;
         if got.len() != end - at {
             return None;
@@ -454,7 +472,8 @@ pub fn translate(tab: u32, request: u64, texts: Vec<String>, job: Translator, pr
         // fails, the other one gets a turn.
         let free = || {
             if yandex_ready() {
-                let got = yandex(&texts, &job.to);
+                // A stale session is the one failure worth a second ask, with a new id.
+                let got = yandex(&texts, &job.to).or_else(|| yandex(&texts, &job.to));
                 yandex_said(got.is_none());
                 got
             } else {
