@@ -2,6 +2,13 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.0.3] - 2026-12-20
+
+### Fixed
+
+- Switching settings pages in 中文 no longer flashes English first: the translation runs synchronously in the mutation callback, before the frame is painted, for the nodes that were just added rather than the whole window.
+- Placeholders and tooltips on inputs are translated too (they were skipped with the field's content).
+
 ## [1.0.2] - 2026-12-20
 
 ### Added

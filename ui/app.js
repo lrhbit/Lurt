@@ -181,7 +181,7 @@ function applyLook() {
   root.dataset.skin = s.theme === 'edge' ? 'edge' : '';
   LANG = s.language === 'zh' ? 'zh' : 'en';
   root.lang = LANG === 'zh' ? 'zh-CN' : 'en';
-  if (LANG === 'en') i18nRestore(); else i18nSoon();
+  if (LANG === 'en') i18nRestore(); else i18nPass();
   root.dataset.backdrop = S.backdrop;
   root.toggleAttribute('data-compact', !!s.compact);
   root.toggleAttribute('data-calm', !!s.reduce_motion);
@@ -3022,59 +3022,66 @@ function tr(s) {
   return s;
 }
 
-let i18nTimer = 0, i18nBusy = false;
-function i18nSoon() {
-  if (LANG === 'en' || i18nTimer) return;
-  i18nTimer = setTimeout(() => { i18nTimer = 0; i18nPass(); }, 0);
-}
+let i18nBusy = false;
 
-function i18nPass() {
+// Deliberately synchronous: it runs from a mutation callback and from applyLook, both
+// of which happen before the browser paints, so a re-render never shows its English
+// first and then turns into Chinese. A timer here would land after one frame and flicker.
+function i18nPass(muts) {
   if (LANG === 'en' || i18nBusy) return;
   const root = $('#app');
   if (!root) return;
   i18nBusy = true;
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const edits = [];
-  while (walk.nextNode()) {
-    const n = walk.currentNode, p = n.parentElement;
-    if (!p || p.closest('script, style, textarea, input')) continue;
-    const v = tr(n.nodeValue);
-    if (v === n.nodeValue) continue;
-    const was = EN.get(n);
-    if (was === undefined) EN.set(n, n.nodeValue);
-    edits.push([n, v]);
-  }
-  for (const [n, v] of edits) n.nodeValue = v;
-  for (const el of root.querySelectorAll('[title], [placeholder], [aria-label]')) {
-    for (const a of ['title', 'placeholder', 'aria-label']) {
-      const v = el.getAttribute(a);
-      if (!v) continue;
-      const t = tr(v);
-      if (t === v) continue;
-      const was = EN.get(el) || {};
-      if (!(a in was)) { was[a] = v; EN.set(el, was); }
-      el.setAttribute(a, t);
+  if (!muts) trTree(root);
+  else {
+    for (const m of muts) {
+      if (m.type === 'characterData') trText(m.target);
+      else if (m.type === 'attributes') trAttrs(m.target);
+      else for (const n of m.addedNodes) trTree(n);
     }
   }
   i18nBusy = false;
 }
 
-// Back to English: put back exactly what the markup said, no retranslation.
-function i18nRestore() {
-  const root = $('#app');
-  if (!root) return;
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const edits = [];
-  while (walk.nextNode()) {
-    const n = walk.currentNode, was = EN.get(n);
-    if (was !== undefined && was !== n.nodeValue) edits.push([n, was]);
-  }
-  for (const [n, v] of edits) n.nodeValue = v;
-  for (const el of root.querySelectorAll('[title], [placeholder], [aria-label]')) {
-    const was = EN.get(el);
-    if (!was) continue;
-    for (const a in was) el.setAttribute(a, was[a]);
+const SKIP = 'script, style, textarea, input, code';
+
+function trText(n) {
+  if (!n || n.nodeType !== 3) return;
+  const p = n.parentElement;
+  if (!p || p.closest(SKIP)) return;
+  const v = tr(n.nodeValue);
+  if (v === n.nodeValue) return;
+  if (EN.get(n) === undefined) EN.set(n, n.nodeValue);
+  n.nodeValue = v;
+}
+
+function trAttrs(el) {
+  if (!el || el.nodeType !== 1 || !el.getAttribute) return;
+  for (const a of ['title', 'placeholder', 'aria-label']) {
+    const v = el.getAttribute(a);
+    if (!v) continue;
+    const t = tr(v);
+    if (t === v) continue;
+    const was = EN.get(el) || {};
+    if (!(a in was)) { was[a] = v; EN.set(el, was); }
+    el.setAttribute(a, t);
   }
 }
 
-new MutationObserver(() => i18nSoon()).observe($('#app'), { childList: true, subtree: true, characterData: true });
+function trTree(node) {
+  if (!node) return;
+  if (node.nodeType === 3) { trText(node); return; }
+  if (node.nodeType !== 1) return;
+  trAttrs(node);
+  const walk = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const n = walk.currentNode;
+    if (n.nodeType === 1) trAttrs(n);
+    else trText(n);
+  }
+}
+
+new MutationObserver((muts) => i18nPass(muts)).observe($('#app'), {
+  childList: true, subtree: true, characterData: true,
+  attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'],
+});
