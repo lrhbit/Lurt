@@ -45,6 +45,8 @@ function translateDom() {
   }
   const save = $('#save');
   save.textContent = t('Save a copy');
+  const msg = $('#message');
+  if (WORDS[msg.textContent.trim()]) msg.textContent = t(msg.textContent.trim());
   const lab = $('#choose');
   for (const n of lab.childNodes) if (n.nodeType === 3 && n.textContent.trim()) n.textContent = '选择 PDF 文件';
 }
@@ -80,7 +82,7 @@ const post = (m) => { try { window.ipc.postMessage(JSON.stringify(m)); } catch (
 async function open(data, fileName) {
   bytes = data;
   name = fileName || name;
-  document.title = 'Edit · ' + name;
+  document.title = (ZH ? '编辑 · ' : 'Edit · ') + name;
   say('Opening…');
   let doc;
   try {
@@ -88,7 +90,7 @@ async function open(data, fileName) {
     task.onPassword = () => { task.destroy(); saidPassword = true; say('This PDF needs a password. Lurt can’t edit protected files.'); };
     doc = await task.promise;
   } catch (e) {
-    if (!saidPassword) say('Couldn’t open this PDF: ' + e.message);
+    if (!saidPassword) say(t('Couldn’t open this PDF: ') + e.message);
     return;
   }
   for (let n = 1; n <= doc.numPages; n++) {
@@ -441,7 +443,7 @@ async function save() {
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     say('');
   } catch (e) {
-    say(/encrypt/i.test(e.message) ? 'This PDF is protected, so edits can’t be saved into it.' : 'Couldn’t save: ' + e.message);
+    say(/encrypt/i.test(e.message) ? 'This PDF is protected, so edits can’t be saved into it.' : t('Couldn’t save: ') + e.message);
   }
   $('#save').disabled = false;
 }

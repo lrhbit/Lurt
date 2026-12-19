@@ -372,7 +372,13 @@ impl Store {
         }
         let _ = fs::create_dir_all(dir.join("mods").join("ui"));
         let _ = fs::create_dir_all(dir.join("mods").join("sites"));
-        write_mods_readme(&dir.join("mods"));
+        // The mods README speaks the same language as the browser, when it's already known.
+        let zh = fs::read_to_string(dir.join("settings.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .and_then(|v| v.get("language").and_then(|l| l.as_str()).map(|l| l == "zh"))
+            .unwrap_or(false);
+        write_mods_readme(&dir.join("mods"), zh);
 
         let db = Connection::open(dir.join("lurt.db"))
             .or_else(|_| Connection::open_in_memory())
@@ -826,14 +832,9 @@ fn read_matching(dir: &Path, keep: impl Fn(&str) -> bool) -> String {
         .join("\n")
 }
 
-fn write_mods_readme(dir: &Path) {
+fn write_mods_readme(dir: &Path, zh: bool) {
     let path = dir.join("README.txt");
-    if path.exists() {
-        return;
-    }
-    let _ = fs::write(
-        path,
-        "Lurt mods\n\
+    let en = "Lurt mods\n\
          =========\n\n\
          ui\\*.css           Restyles the browser itself. Every .css file here is applied\n\
          \x20                  on top of the built-in theme (alphabetical order).\n\n\
@@ -843,6 +844,22 @@ fn write_mods_readme(dir: &Path) {
          \x20                  e.g. youtube.com.css or news.ycombinator.com.css\n\
          sites\\<domain>.js   Runs on that site after the page has loaded.\n\n\
          Site mods are re-read on every page load, so edits show up on refresh.\n\
-         UI mods apply when you press \"Reload mods\" in Settings or restart Lurt.\n",
-    );
+         UI mods apply when you press \"Reload mods\" in Settings or restart Lurt.\n";
+    let cn = "Lurt 模组\n\
+         =========\n\n\
+         ui\\*.css           改浏览器自己的样子。这里的每个 .css 都会叠在内置主题之上\n\
+         \x20                   （按文件名字母顺序）。\n\n\
+         sites\\all.css       应用到所有网站。\n\
+         sites\\all.js        在所有网站上运行。\n\
+         sites\\<域名>.css    只应用到那个域名和它的子域名，\n\
+         \x20                  例如 youtube.com.css、news.ycombinator.com.css。\n\
+         sites\\<域名>.js     页面加载完后在那个域名上运行。\n\n\
+         网站模组每次加载页面都会重新读取，改完刷新就生效。\n\
+         界面模组要在设置里点“重新加载模组”，或者重启 Lurt。\n";
+    // Only ever replaces our own copy: a file the user edited is left alone.
+    let ours = fs::read_to_string(&path).map(|t| t.starts_with("Lurt mods") || t.starts_with("Lurt 模组")).unwrap_or(false);
+    if path.exists() && !ours {
+        return;
+    }
+    let _ = fs::write(path, if zh { cn } else { en });
 }
