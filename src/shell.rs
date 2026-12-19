@@ -28,6 +28,11 @@ pub fn open_file(path: &str) -> bool {
 
 /// Where WinRust puts its file manager, in the order worth trying.
 fn find_rust_explorer() -> Option<PathBuf> {
+    // Where WinRust's installer puts it.
+    let usual = PathBuf::from(r"C:\Program Files\rust-explorer\rust-explorer.exe");
+    if usual.is_file() {
+        return Some(usual);
+    }
     let mut dirs = Vec::new();
     for var in ["LOCALAPPDATA", "PROGRAMFILES", "ProgramFiles"] {
         if let Ok(base) = env::var(var) {

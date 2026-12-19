@@ -2,6 +2,13 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.0.8] - 2026-12-20
+
+### Fixed
+
+- **Translation actually works, for free.** It now goes through XY-API's open endpoint (`api.xygeng.cn/openapi/translate/v1`): no key, reachable from China, one text per call so eight go out at once (a page translates in a few seconds). Microsoft and Google stay behind it as backups, and Chinese punctuation comes out full-width.
+- Rust Explorer is looked for at `C:\Program Files\rust-explorer\rust-explorer.exe` first, where WinRust installs it, before any other guess.
+
 ## [1.0.7] - 2026-12-20
 
 ### Added

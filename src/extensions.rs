@@ -10,6 +10,10 @@ use crate::{Ev, store::Settings};
 /// Google needs no key but is blocked in mainland China, so it's only the backup.
 const TRANSLATE_URL: &str = "https://translate.googleapis.com/translate_a/t?client=gtx&sl=auto&format=text&tl=";
 /// Microsoft's: the same service Edge uses. No key, and reachable from China.
+/// The free XY-API translator: no key, one text per call, reachable from China.
+const XY_API: &str = "https://api.xygeng.cn/openapi/translate/v1";
+/// How many of its calls go out at once.
+const XY_WORKERS: usize = 8;
 const MS_AUTH: &str = "https://edge.microsoft.com/translate/auth";
 const MS_API: &str = "https://api-edge.cognitive.microsofttranslator.com/translate?api-version=3.0&to=";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0";
@@ -82,6 +86,107 @@ fn ms_code(to: &str) -> String {
         "zh-TW" => "zh-Hant".into(),
         other => other.into(),
     }
+}
+
+/// XY-API's codes: one "zh" for both Chinese scripts.
+fn xy_code(to: &str) -> &str {
+    match to {
+        "zh-CN" | "zh-TW" => "zh",
+        other => other,
+    }
+}
+
+/// Full-width punctuation the way Chinese text uses it; machine output mixes them.
+fn tidy_zh(s: &str) -> String {
+    let cs: Vec<char> = s.chars().collect();
+    let cjk = |c: char| ('\u{3400}'..='\u{9fff}').contains(&c);
+    let mut out = String::with_capacity(s.len() + 8);
+    for (i, &c) in cs.iter().enumerate() {
+        let prev = if i > 0 { cs[i - 1] } else { ' ' };
+        let next = cs.get(i + 1).copied().unwrap_or(' ');
+        let wide = match c {
+            ',' => Some('\uff0c'),
+            ';' => Some('\uff1b'),
+            ':' => Some('\uff1a'),
+            '?' => Some('\uff1f'),
+            '!' => Some('\uff01'),
+            _ => None,
+        };
+        match wide {
+            Some(w) if cjk(prev) || cjk(next) => out.push(w),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn xy_one(a: &ureq::Agent, text: &str, to: &str) -> Option<String> {
+    let body = json!({ "text": text, "source": "auto", "target": xy_code(to) });
+    let mut r = a
+        .post(XY_API)
+        .header("Content-Type", "application/json")
+        .send(body.to_string())
+        .ok()?;
+    let text = r.body_mut().with_config().limit(512 * 1024).read_to_string().ok()?;
+    let v: Value = serde_json::from_str(&text).ok()?;
+    if v.get("code").and_then(Value::as_i64) != Some(200) {
+        return None;
+    }
+    v.get("data")?.get("result")?.as_str().map(str::to_string)
+}
+
+/// The free one: no key, works from China. One text per call, so eight go at once.
+/// Answers in Google's shape, [[text, source], ...].
+fn xygeng(texts: &[String], to: &str) -> Option<Value> {
+    use std::sync::{Arc, Mutex};
+
+    if texts.is_empty() {
+        return None;
+    }
+    let a: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(20)))
+        .build()
+        .into();
+    let zh = xy_code(to) == "zh";
+    let next = Arc::new(Mutex::new(0usize));
+    let out = Arc::new(Mutex::new(vec![None::<String>; texts.len()]));
+    std::thread::scope(|scope| {
+        for _ in 0..XY_WORKERS.min(texts.len()) {
+            let next = Arc::clone(&next);
+            let out = Arc::clone(&out);
+            let a = a.clone();
+            scope.spawn(move || {
+                loop {
+                    let i = {
+                        let mut n = next.lock().unwrap();
+                        if *n >= texts.len() {
+                            break;
+                        }
+                        let i = *n;
+                        *n += 1;
+                        i
+                    };
+                    if let Some(r) = xy_one(&a, &texts[i], to) {
+                        let r = if zh { tidy_zh(&r) } else { r };
+                        if let Ok(mut o) = out.lock() {
+                            o[i] = Some(r);
+                        }
+                    }
+                }
+            });
+        }
+    });
+    let done = Arc::try_unwrap(out).ok()?.into_inner().ok()?;
+    // More than half missing means the service is down, not one bad line.
+    let missing = done.iter().filter(|v| v.is_none()).count();
+    if missing * 2 > done.len() {
+        return None;
+    }
+    let mut rows = Vec::with_capacity(done.len());
+    for (i, r) in done.into_iter().enumerate() {
+        rows.push(json!([r.unwrap_or_else(|| texts[i].clone()), ""]));
+    }
+    Some(Value::Array(rows))
 }
 
 /// Microsoft Translator, answered in the same shape as Google's: [[text, source], ...].
@@ -224,7 +329,11 @@ pub fn translate(tab: u32, request: u64, texts: Vec<String>, job: Translator, pr
         let a = agent();
         // Free services first unless a key was picked as the way to go; whichever
         // fails, the other one gets a turn.
-        let free = || microsoft(&a, &texts, &job.to).or_else(|| google(&a, &texts, &job.to));
+        let free = || {
+            xygeng(&texts, &job.to)
+                .or_else(|| microsoft(&a, &texts, &job.to))
+                .or_else(|| google(&a, &texts, &job.to))
+        };
         let mine = || via_api(&job, &texts);
         let answer = if job.kind == "api" { mine().or_else(free) } else { free().or_else(mine) };
         let _ = proxy.send_event(Ev::Translated(tab, request, answer.unwrap_or(Value::Null)));
