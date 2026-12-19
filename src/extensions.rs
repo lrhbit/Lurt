@@ -10,6 +10,8 @@ use crate::{Ev, store::Settings};
 /// Google needs no key but is blocked in mainland China, so it's only the backup.
 const TRANSLATE_URL: &str = "https://translate.googleapis.com/translate_a/t?client=gtx&sl=auto&format=text&tl=";
 /// Microsoft's: the same service Edge uses. No key, and reachable from China.
+/// Yandex's own endpoint, the one its Android app talks to.
+const YANDEX_API: &str = "https://translate.yandex.net/api/v1/tr.json/translate";
 /// The free XY-API translator: no key, one text per call, reachable from China.
 const XY_API: &str = "https://api.xygeng.cn/openapi/translate/v1";
 /// How many of its calls go out at once.
@@ -86,6 +88,110 @@ fn ms_code(to: &str) -> String {
         "zh-TW" => "zh-Hant".into(),
         other => other.into(),
     }
+}
+
+/// When Yandex last turned us down: if it did, skip it for ten minutes instead of
+/// making every page wait for the same refusal.
+static YANDEX_DOWN: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn yandex_ready() -> bool {
+    match YANDEX_DOWN.lock() {
+        Ok(seen) => match *seen {
+            Some(at) => at.elapsed() > Duration::from_secs(10 * 60),
+            None => true,
+        },
+        Err(_) => true,
+    }
+}
+
+fn yandex_said(down: bool) {
+    if let Ok(mut seen) = YANDEX_DOWN.lock() {
+        *seen = if down { Some(Instant::now()) } else { None };
+    }
+}
+
+/// A v4 UUID, the way Yandex wants its `id`: <uuid>-0-0.
+fn uuid4() -> String {
+    use std::{
+        collections::hash_map::RandomState,
+        hash::{BuildHasher, Hasher},
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    let mut bytes = [0u8; 16];
+    for (i, chunk) in bytes.chunks_mut(8).enumerate() {
+        let mut h = RandomState::new().build_hasher();
+        h.write_u128(
+            SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
+                ^ ((i as u128) << 96),
+        );
+        h.write_u64(std::process::id() as u64);
+        chunk.copy_from_slice(&h.finish().to_le_bytes());
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..32]
+    )
+}
+
+/// Yandex's language codes: plain "zh" for Chinese, the rest as they are.
+fn yandex_lang(to: &str) -> &str {
+    match to {
+        "zh-CN" | "zh-TW" => "zh",
+        other => other,
+    }
+}
+
+/// Yandex, the way its Android app asks: one form, a `text` field per string, and
+/// `lang` naming only the target. Answers in Google's shape.
+fn yandex(texts: &[String], to: &str) -> Option<Value> {
+    let a: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(20)))
+        .build()
+        .into();
+    let lang = yandex_lang(to);
+    let mut out: Vec<Value> = Vec::with_capacity(texts.len());
+    let mut at = 0usize;
+    while at < texts.len() {
+        // Keep one form under about 8 kB, a few dozen strings at a time.
+        let mut size = 0usize;
+        let mut end = at;
+        while end < texts.len() && end - at < 40 {
+            let add = texts[end].len() * 3 + 6;
+            if end > at && size + add > 7000 {
+                break;
+            }
+            size += add;
+            end += 1;
+        }
+        let mut form: Vec<(&str, &str)> = texts[at..end].iter().map(|t| ("text", t.as_str())).collect();
+        form.push(("lang", lang));
+        let url = format!("{YANDEX_API}?id={}-0-0&srv=android", uuid4());
+        let mut r = a
+            .post(&url)
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+            .send_form(form)
+            .ok()?;
+        let body = r.body_mut().with_config().limit(4 * 1024 * 1024).read_to_string().ok()?;
+        let v: Value = serde_json::from_str(&body).ok()?;
+        let got = v.get("text")?.as_array()?;
+        if got.len() != end - at {
+            return None;
+        }
+        let src = v.get("lang").and_then(Value::as_str).unwrap_or_default();
+        let src = src.split('-').next().unwrap_or_default().to_string();
+        for it in got {
+            out.push(json!([it.as_str()?, src.clone()]));
+        }
+        at = end;
+    }
+    Some(Value::Array(out))
 }
 
 /// XY-API's codes: one "zh" for both Chinese scripts.
@@ -330,7 +436,14 @@ pub fn translate(tab: u32, request: u64, texts: Vec<String>, job: Translator, pr
         // Free services first unless a key was picked as the way to go; whichever
         // fails, the other one gets a turn.
         let free = || {
-            xygeng(&texts, &job.to)
+            if yandex_ready() {
+                let got = yandex(&texts, &job.to);
+                yandex_said(got.is_none());
+                got
+            } else {
+                None
+            }
+            .or_else(|| xygeng(&texts, &job.to))
                 .or_else(|| microsoft(&a, &texts, &job.to))
                 .or_else(|| google(&a, &texts, &job.to))
         };

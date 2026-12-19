@@ -2,6 +2,13 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.0.9] - 2026-12-20
+
+### Changed
+
+- Translation asks **Yandex** first, the way its Android app does: one form to `translate.yandex.net/api/v1/tr.json/translate?id=<uuid>-0-0&srv=android` with a `text` field per string and `lang` naming only the target, answered in order. Yandex's `{code, text[], lang}` reply is read into the same shape the page expects, and the source language it reports is kept so a page already in your language is left alone.
+- If Yandex refuses (its v1 endpoint answers 405 "Session is invalid" without a real app session, 410 for other service names), it is skipped for ten minutes instead of making every page wait, and XY-API, Microsoft and Google take over in that order.
+
 ## [1.0.8] - 2026-12-20
 
 ### Fixed
