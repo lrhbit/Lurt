@@ -2,11 +2,14 @@
 
 All notable changes to Lurt are listed here, newest first.
 
-## [1.0.5] - 2026-12-20
+## [1.0.6] - 2026-12-20
 
 ### Fixed
 
-- The rest of the Chinese: "Your data" card descriptions, the backup buttons, the Open with state, the delete confirmation, history ranges and the small print were still English because the first sweep missed them. The dictionary is now checked against every string the UI code contains rather than written by hand.
+- **Translation works in mainland China again.** It was going through Google, which is blocked there. It now uses the same service Edge uses (Microsoft Translator, no key needed) and only falls back to Google when Microsoft can't be reached.
+- The Chinese is finished: the dictionary was checked against every string the UI contains instead of being written by hand, so the "Your data" descriptions, the settings backup buttons, the Open with state, the delete confirmation, history ranges, downloads and the about page are covered.
+- The native side speaks Chinese too: download failure reasons ("Not enough disk space", "The site refused the download"…), toasts like "Bookmarked" or "Blocked report.pdf: .pdf downloads are turned off", and the whole PDF editor page, which now opens with ?lang=zh and translates its own toolbar, tooltips and messages.
+- The translate bubble on the page is in Chinese as well ("翻译成中文" / "显示原文" / "正在翻译…").
 
 ## [1.0.4] - 2026-12-20
 

@@ -924,7 +924,7 @@ impl App {
         });
         let view = tabs::create(
             id,
-            ViewOpts { url: &url, bounds: vp, visible: false, theme, private, zoom: s.page_zoom, script, edit },
+            ViewOpts { url: &url, bounds: vp, visible: false, theme, private, zoom: s.page_zoom, script, edit, ui_lang: &s.language },
             &mut self.ctx,
             &self.w.window,
             &self.proxy,

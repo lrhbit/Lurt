@@ -5,6 +5,52 @@ import * as pdfjs from './pdf.min.mjs';
 pdfjs.GlobalWorkerOptions.workerSrc = './pdf.worker.min.mjs';
 
 const $ = (s) => document.querySelector(s);
+// ---- language ---------------------------------------------------------------
+// Lurt opens this page with ?lang=zh when the browser UI is Chinese. Every word
+// on this page comes from the two blocks below, so nothing is left in English.
+const ZH = new URLSearchParams(location.search).get('lang') === 'zh';
+const WORDS = {
+  'Edit PDF': '编辑 PDF',
+  'Save a copy': '另存一份',
+  'Save a copy (Ctrl+S)': '另存一份（Ctrl+S）',
+  'Pen (P)': '画笔（P）',
+  'Highlighter (H)': '荧光笔（H）',
+  'Text (T)': '文字（T）',
+  'Eraser (E)': '橡皮（E）',
+  'Small': '小',
+  'Medium': '中',
+  'Large': '大',
+  'Undo (Ctrl+Z)': '撤销（Ctrl+Z）',
+  'Redo (Ctrl+Y)': '重做（Ctrl+Y）',
+  'Zoom out (Ctrl -)': '缩小（Ctrl -）',
+  'Zoom in (Ctrl +)': '放大（Ctrl +）',
+  'Choose the PDF file': '选择 PDF 文件',
+  'Opening…': '正在打开…',
+  'This PDF needs a password. Lurt can’t edit protected files.': '这个 PDF 需要密码，受保护的文件 Lurt 改不了。',
+  'Couldn’t open this PDF: ': '打不开这个 PDF：',
+  'Couldn’t fetch this PDF. If the site needs you to sign in, download it first, then choose it here.':
+    '取不到这个 PDF。如果网站要登录，先把它下载下来，再在这里选它。',
+  'This PDF is protected, so edits can’t be saved into it.': '这个 PDF 是受保护的，改动存不进去。',
+  'Couldn’t save: ': '保存失败：',
+  'Saved to your downloads': '已保存到“下载”文件夹',
+};
+const t = (s) => (ZH ? WORDS[s] ?? s : s);
+function translateDom() {
+  if (!ZH) return;
+  document.documentElement.lang = 'zh-CN';
+  document.title = '编辑 PDF';
+  for (const el of document.querySelectorAll('[title]')) {
+    const w = WORDS[el.getAttribute('title')];
+    if (w) el.setAttribute('title', w);
+  }
+  const save = $('#save');
+  save.textContent = t('Save a copy');
+  const lab = $('#choose');
+  for (const n of lab.childNodes) if (n.nodeType === 3 && n.textContent.trim()) n.textContent = '选择 PDF 文件';
+}
+translateDom();
+
+
 const NS = 'http://www.w3.org/2000/svg';
 const COLORS = ['#111111', '#e5383b', '#1d6fe0', '#1a9c4b', '#f77f00', '#8b3fd9', '#ffd60a'];
 const WIDTHS = { pen: [1.2, 2.4, 5], marker: [8, 14, 24] };
@@ -16,6 +62,7 @@ let size = 1;
 // The highlighter keeps its own color: it starts yellow, the others black.
 const color = { pen: COLORS[0], marker: COLORS[6], text: COLORS[0] };
 let bytes = null; // the PDF as opened
+let saidPassword = false;
 let name = 'document.pdf';
 let zoom = 1;
 const pages = []; // { page, view, el, svg, canvas, items, drawn, task }
@@ -25,7 +72,7 @@ let version = 0;
 let savedVersion = 0;
 let savingVersion = 0;
 
-const say = (text) => { $('#message').textContent = text; };
+const say = (text) => { $('#message').textContent = t(text); };
 const post = (m) => { try { window.ipc.postMessage(JSON.stringify(m)); } catch (_) {} };
 
 // ---- opening ----------------------------------------------------------------
@@ -38,10 +85,10 @@ async function open(data, fileName) {
   let doc;
   try {
     const task = pdfjs.getDocument({ data: bytes.slice(), wasmUrl: './', isEvalSupported: false });
-    task.onPassword = () => { task.destroy(); say('This PDF needs a password. Lurt can’t edit protected files.'); };
+    task.onPassword = () => { task.destroy(); saidPassword = true; say('This PDF needs a password. Lurt can’t edit protected files.'); };
     doc = await task.promise;
   } catch (e) {
-    if (!$('#message').textContent.includes('password')) say('Couldn’t open this PDF: ' + e.message);
+    if (!saidPassword) say('Couldn’t open this PDF: ' + e.message);
     return;
   }
   for (let n = 1; n <= doc.numPages; n++) {

@@ -1,19 +1,30 @@
 //! Lurt's built-in page translator, switched on or off in Settings > Extensions.
 
-use std::{thread, time::Duration};
+use std::{sync::Mutex, thread, time::{Duration, Instant}};
 
 use serde_json::{Value, json};
 use tao::event_loop::EventLoopProxy;
 
 use crate::{Ev, store::Settings};
 
+/// Google needs no key but is blocked in mainland China, so it's only the backup.
 const TRANSLATE_URL: &str = "https://translate.googleapis.com/translate_a/t?client=gtx&sl=auto&format=text&tl=";
+/// Microsoft's: the same service Edge uses. No key, and reachable from China.
+const MS_AUTH: &str = "https://edge.microsoft.com/translate/auth";
+const MS_API: &str = "https://api-edge.cognitive.microsofttranslator.com/translate?api-version=3.0&to=";
+const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0";
+/// The auth token lasts about ten minutes; fetch a new one well before that.
+static MS_TOKEN: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 
-/// Languages offered in Settings, as (code, name). Keep in step with `LANGS` in app.js.
-const LANGS: &[(&str, &str)] = &[
-    ("en", "English"), ("fr", "French"), ("es", "Spanish"), ("de", "German"), ("it", "Italian"), ("pt", "Portuguese"),
-    ("nl", "Dutch"), ("ar", "Arabic"), ("ru", "Russian"), ("tr", "Turkish"), ("pl", "Polish"), ("sv", "Swedish"),
-    ("zh-CN", "Chinese"), ("ja", "Japanese"), ("ko", "Korean"), ("hi", "Hindi"),
+/// Languages offered in Settings, as (code, English name, Chinese name). Keep the codes in
+/// step with `LANGS` in app.js.
+const LANGS: &[(&str, &str, &str)] = &[
+    ("en", "English", "英语"), ("fr", "French", "法语"), ("es", "Spanish", "西班牙语"),
+    ("de", "German", "德语"), ("it", "Italian", "意大利语"), ("pt", "Portuguese", "葡萄牙语"),
+    ("nl", "Dutch", "荷兰语"), ("ar", "Arabic", "阿拉伯语"), ("ru", "Russian", "俄语"),
+    ("tr", "Turkish", "土耳其语"), ("pl", "Polish", "波兰语"), ("sv", "Swedish", "瑞典语"),
+    ("zh-CN", "Chinese", "中文"), ("ja", "Japanese", "日语"), ("ko", "Korean", "韩语"),
+    ("hi", "Hindi", "印地语"),
 ];
 
 fn agent() -> ureq::Agent {
@@ -29,27 +40,96 @@ pub fn translates_on(s: &Settings, host: &str) -> bool {
 pub fn page_scripts(s: &Settings, host: &str, private: bool) -> String {
     let mut js = String::new();
     if translates_on(s, host) {
-        let (code, name) = LANGS.iter().find(|(c, _)| *c == s.translate_to).unwrap_or(&LANGS[0]);
+        let zh = s.language == "zh";
+        let (code, en, cn) = LANGS.iter().find(|(c, ..)| *c == s.translate_to).unwrap_or(&LANGS[0]);
         // A private tab's text is only sent when you press the button.
-        let cfg = json!({ "to": code, "name": name, "auto": s.translate_auto && !private });
+        let cfg = json!({
+            "to": code,
+            "name": if zh { cn } else { en },
+            "ui": if zh { "zh" } else { "en" },
+            "auto": s.translate_auto && !private,
+        });
         js.push_str(&include_str!("translate.js").replace("__CFG__", &cfg.to_string()));
     }
     js
 }
 
-/// Translate a page's texts with Google Translate; the answer arrives as `Ev::Translated`.
+fn ms_token(a: &ureq::Agent) -> Option<String> {
+    if let Ok(cache) = MS_TOKEN.lock() {
+        if let Some((tok, at)) = cache.as_ref() {
+            if at.elapsed() < Duration::from_secs(8 * 60) {
+                return Some(tok.clone());
+            }
+        }
+    }
+    let mut r = a.get(MS_AUTH).header("User-Agent", UA).call().ok()?;
+    let tok = r.body_mut().with_config().limit(16 * 1024).read_to_string().ok()?.trim().to_string();
+    // A JWT: three dot-separated parts, the first always starting with "ey".
+    if !tok.starts_with("ey") || tok.matches('.').count() != 2 {
+        return None;
+    }
+    if let Ok(mut cache) = MS_TOKEN.lock() {
+        *cache = Some((tok.clone(), Instant::now()));
+    }
+    Some(tok)
+}
+
+/// Microsoft's language codes differ for Chinese.
+fn ms_code(to: &str) -> String {
+    match to {
+        "zh-CN" => "zh-Hans".into(),
+        "zh-TW" => "zh-Hant".into(),
+        other => other.into(),
+    }
+}
+
+/// Microsoft Translator, answered in the same shape as Google's: [[text, source], ...].
+fn microsoft(a: &ureq::Agent, texts: &[String], to: &str) -> Option<Value> {
+    let token = ms_token(a)?;
+    let body = Value::Array(texts.iter().map(|t| json!({ "Text": t })).collect());
+    let mut r = a
+        .post(&format!("{MS_API}{}", ms_code(to)))
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("Content-Type", "application/json")
+        .header("User-Agent", UA)
+        .send(body.to_string())
+        .ok()?;
+    let text = r.body_mut().with_config().limit(4 * 1024 * 1024).read_to_string().ok()?;
+    let v: Value = serde_json::from_str(&text).ok()?;
+    let items = v.as_array()?;
+    if items.len() != texts.len() {
+        return None;
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for it in items {
+        let text = it.get("translations")?.get(0)?.get("text")?.as_str()?.to_string();
+        let src = it
+            .get("detectedLanguage")
+            .and_then(|d| d.get("language"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        out.push(json!([text, src]));
+    }
+    Some(Value::Array(out))
+}
+
+/// Google's: the backup for everywhere Microsoft is unreachable.
+fn google(a: &ureq::Agent, texts: &[String], to: &str) -> Option<Value> {
+    let form: Vec<(&str, &str)> = texts.iter().map(|t| ("q", t.as_str())).collect();
+    let mut r = a.post(&format!("{TRANSLATE_URL}{to}")).header("User-Agent", UA).send_form(form).ok()?;
+    let text = r.body_mut().with_config().limit(1024 * 1024).read_to_string().ok()?;
+    serde_json::from_str::<Value>(&text)
+        .ok()
+        // One [translation, source language] pair per text.
+        .filter(|v| v.as_array().is_some_and(|a| a.len() == texts.len()))
+}
+
+/// Translate a page's texts; the answer arrives as `Ev::Translated`.
 pub fn translate(tab: u32, request: u64, texts: Vec<String>, to: String, proxy: EventLoopProxy<Ev>) {
     thread::spawn(move || {
-        let url = format!("{TRANSLATE_URL}{to}");
-        let form: Vec<(&str, &str)> = texts.iter().map(|t| ("q", t.as_str())).collect();
-        let answer = agent()
-            .post(&url)
-            .send_form(form)
-            .ok()
-            .and_then(|mut r| r.body_mut().with_config().limit(1024 * 1024).read_to_string().ok())
-            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-            // One [translation, source language] pair per text.
-            .filter(|v| v.as_array().is_some_and(|a| a.len() == texts.len()));
+        let a = agent();
+        let answer = microsoft(&a, &texts, &to).or_else(|| google(&a, &texts, &to));
         let _ = proxy.send_event(Ev::Translated(tab, request, answer.unwrap_or(Value::Null)));
     });
 }

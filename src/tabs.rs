@@ -107,6 +107,8 @@ pub struct ViewOpts<'a> {
     pub script: Option<String>,
     /// Open the PDF editor on `url` instead of loading it.
     pub edit: bool,
+    /// The UI language, so the PDF editor's own page can speak it too.
+    pub ui_lang: &'a str,
 }
 
 /// WebView2 engine arguments, the same for every view (views sharing a profile must match).
@@ -335,7 +337,12 @@ pub fn create(
     }
     set_zoom(&view, if opts.edit { 100 } else { opts.zoom });
     // Load only now, so the first page also gets clean links, HTTPS and privacy headers.
-    let _ = view.load_url(if opts.edit { pdfedit::PAGE } else { opts.url });
+    let editor = if opts.ui_lang == "zh" {
+        format!("{}?lang=zh", pdfedit::PAGE)
+    } else {
+        pdfedit::PAGE.to_string()
+    };
+    let _ = view.load_url(if opts.edit { &editor } else { opts.url });
     Some(view)
 }
 

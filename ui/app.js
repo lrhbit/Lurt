@@ -412,7 +412,7 @@ function renderExtPop() {
   const siteOn = !s.translate_off.includes(host);
   const state = t.translation;
   const lang = LANGS.find(([c]) => c === s.translate_to)?.[1] || 'English';
-  let status = !on ? 'Off. Text you translate goes to Google'
+  let status = !on ? 'Off. Text you translate goes to Microsoft'
     : !siteOn ? `Off on ${host}` : state === 'busy' ? 'Translating…' : state === 'done' ? `Translated into ${lang}`
     : state === 'failed' ? 'Translation failed' : state === 'same' ? `This page is already in ${lang}` : state === 'idle' ? 'Ready to translate this page'
     : 'Open a page in another language';
@@ -423,7 +423,7 @@ function renderExtPop() {
       body += `<button class="btn primary wide" data-x="run">${shown ? 'Show original' : state === 'failed' ? 'Try again' : 'Translate this page'}</button>`;
     }
     body += extSelect('Translate into', 'translate_to', LANGS, s.translate_to);
-    body += extRow('Translate automatically', 'Sends every foreign page to Google', 'translate_auto', s.translate_auto);
+    body += extRow('Translate automatically', 'Sends every foreign page to Microsoft', 'translate_auto', s.translate_auto);
   }
   if (on && host) body += extRow(`On ${host}`, 'Remembered for this site', 'site', siteOn);
   const html = `<div class="head">${icon('translate')}<div class="txt"><b>Translator</b><small>${esc(status)}</small></div>` +
@@ -1744,9 +1744,9 @@ const SECTIONS = [
   ] },
   { id: 'extensions', icon: 'sparkle', title: 'Extensions', groups: [
     ['Translator', [
-      { k: 'translate', label: 'Translate pages', desc: 'Adds a Translate button to pages in other languages. The page text you translate is sent to Google Translate. Reloads open tabs', type: 'toggle', kw: 'translate translation language google' },
+      { k: 'translate', label: 'Translate pages', desc: 'Adds a Translate button to pages in other languages. The page text you translate is sent to Microsoft Translator. Reloads open tabs', type: 'toggle', kw: 'translate translation language google' },
       { k: 'translate_to', label: 'Translate into', type: 'select', opts: LANGS, kw: 'language' },
-      { k: 'translate_auto', label: 'Translate automatically', desc: 'Sends the text of every page in another language to Google without asking, including pages you are signed in to. Private tabs always ask', type: 'toggle', kw: 'auto translate' },
+      { k: 'translate_auto', label: 'Translate automatically', desc: 'Sends the text of every page in another language to Microsoft without asking, including pages you are signed in to. Private tabs always ask', type: 'toggle', kw: 'auto translate' },
     ]],
   ] },
   { id: 'downloads', icon: 'download', title: 'Downloads', groups: [
@@ -2830,10 +2830,12 @@ const ZH = {
   'Clear history': '清除历史记录',
   'Clear cookies & cache': '清除 Cookie 与缓存',
   'Translate pages': '翻译网页',
-  'Adds a Translate button to pages in other languages. The page text you translate is sent to Google Translate. Reloads open tabs': '在其他语言的网页上加一个翻译按钮。你翻译的网页文字会发送给 Google 翻译。会重新加载已打开的标签页',
+  'Adds a Translate button to pages in other languages. The page text you translate is sent to Microsoft Translator. Reloads open tabs': '在其他语言的网页上加一个翻译按钮。你翻译的网页文字会发给微软翻译，国内可以直接用。会重新加载已打开的标签页',
   'Translate into': '翻译为',
   'Translate automatically': '自动翻译',
-  'Sends the text of every page in another language to Google without asking, including pages you are signed in to. Private tabs always ask': '不经询问就把其他语言网页的文字发送给 Google，包括你已登录的页面。隐私标签页始终会先询问',
+  'Sends the text of every page in another language to Microsoft without asking, including pages you are signed in to. Private tabs always ask': '不经询问就把其他语言网页的文字发给微软，包括你已登录的页面。隐私标签页始终会先询问',
+  'Off. Text you translate goes to Microsoft': '已关闭。你翻译的文字会发往微软',
+  'Sends every foreign page to Microsoft': '把每个外文页面都发给微软',
   'Download folder': '下载文件夹',
   'Ask where to save each file': '每个文件都询问保存位置',
   'Shows a Save as window for every download': '每次下载都弹出“另存为”',
@@ -3102,6 +3104,33 @@ const ZH = {
   '1 month': '1 个月',
   '3 months': '3 个月',
   '1 year': '1 年',
+
+  // Text the native side sends: download reasons and the toast messages
+  'No internet connection': '没有网络连接',
+  'The connection timed out': '连接超时',
+  'Network error': '网络错误',
+  'Not enough disk space': '磁盘空间不足',
+  "Can't save to the Downloads folder": '无法保存到“下载”文件夹',
+  'The file name is too long': '文件名太长',
+  'The file is too large': '文件太大',
+  'Blocked by Windows security': '被 Windows 安全机制拦下',
+  'The site refused the download': '网站拒绝了这次下载',
+  "The file isn't on the server": '服务器上没有这个文件',
+  'Lurt was closed': 'Lurt 被关闭了',
+  'The download crashed': '下载进程崩溃了',
+  'Failed': '失败',
+  'Bookmarked': '已收藏',
+  'Bookmark removed': '已取消收藏',
+  "Your PDF edits aren't saved. Close again to discard them": 'PDF 修改还没保存，再点一次关闭就会丢弃',
+  "Your PDF edits aren't saved. Do that again to discard them": 'PDF 修改还没保存，再操作一次就会丢弃',
+  "Couldn't read its history. Close that browser and try again.": '读不到它的历史记录，先关掉那个浏览器再试',
+  'Unknown browser profile': '不认识的浏览器配置',
+
+  // Tooltips written straight into index.html
+  'Ad & tracker blocking': '广告与跟踪器拦截',
+  'Bookmarks, history & trackers': '收藏、历史与拦截',
+  'Extension': '扩展',
+  'Bookmark': '收藏',
 };
 
 // Text that Rust builds at run time: patterns rather than exact strings.
@@ -3135,6 +3164,14 @@ const ZH_RULES = [
   [/^(\d+) files?( · (\d+) downloading)?$/, '$1 个文件$2'],
   [/^Everything stays on this PC \((.+) database\)\. Nothing is sent to Lurt\. Folder: (.*)$/, '所有数据都留在这台电脑上（$1 数据库），不会发给 Lurt。文件夹：$2'],
   [/^Importing from (.+)…$/, '正在从 $1 导入…'],
+  [/^Blocked (.+): \.(\w+) downloads are turned off$/, '已阻止 $1：已关闭 .$2 下载'],
+  [/^Couldn't register Lurt with Windows: (.+)$/, '无法在 Windows 里注册 Lurt：$1'],
+  [/^Deleted (\d+) pages?$/, '已删除 $1 个页面'],
+  [/^Deleted (\d+) history (?:entry|entries)$/, '已删除 $1 条历史记录'],
+  [/^Imported from (.+): (\d+) new bookmarks, (\d+) history entries$/, '已从 $1 导入：$2 个新收藏，$3 条历史记录'],
+  [/^Import from (.+) failed: (.+)$/, '从 $1 导入失败：$2'],
+  [/^Couldn't open history: (.+)$/, '无法打开历史记录：$1'],
+  [/^Unexpected history format: (.+)$/, '历史记录格式不认识：$1'],
 ];
 
 const EN = new WeakMap();

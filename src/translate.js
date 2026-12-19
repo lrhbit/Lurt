@@ -3,6 +3,11 @@
 ((cfg) => {
   if (window.__lurtTr || !window.ipc) return;
   const target = cfg.to.split('-')[0];
+  // The bubble speaks the browser's language too.
+  const ZH = cfg.ui === 'zh';
+  const W = ZH
+    ? { to: `翻译成${cfg.name}`, show: '显示原文', busy: '正在翻译…', fail: '翻译失败，重试', hide: '隐藏' }
+    : { to: `Translate to ${cfg.name}`, show: 'Show original', busy: 'Translating…', fail: 'Translation failed. Try again', hide: 'Hide' };
   const lang = (document.documentElement.lang || '').toLowerCase().split(/[-_]/)[0];
   const tell = (s) => window.ipc.postMessage(JSON.stringify({ t: 'trState', s }));
   if (lang === target) { tell('same'); return; }
@@ -29,12 +34,12 @@
     @media print{div{display:none}}`);
   const go = make('button', '', 'go');
   const hide = make('button', '✕', 'x');
-  hide.title = 'Hide';
+  hide.title = W.hide;
   const pill = make('div', '');
   pill.append(go, hide);
   root.append(style, pill);
   const label = (t) => { go.textContent = t; };
-  const idle = () => { label(on ? 'Show original' : `Translate to ${cfg.name}`); tell(on ? 'done' : 'idle'); };
+  const idle = () => { label(on ? W.show : W.to); tell(on ? 'done' : 'idle'); };
 
   const wanted = (n) => {
     const el = n.parentElement;
@@ -69,7 +74,7 @@
       waiting.set(id, nodes);
       window.ipc.postMessage(JSON.stringify({ t: 'tr', id, q }));
     }
-    if (on && waiting.size) { label('Translating…'); tell('busy'); }
+    if (on && waiting.size) { label(W.busy); tell('busy'); }
     else if (on) idle();
   };
 
@@ -106,7 +111,7 @@
         const nodes = waiting.get(id);
         if (!nodes) return;
         waiting.delete(id);
-        if (!list) { stop(); label('Translation failed. Try again'); tell('failed'); return; }
+        if (!list) { stop(); label(W.fail); tell('failed'); return; }
         // Pages that don't say their language: stop if it turns out to be yours.
         const mine = list.filter((x) => x[1] && x[1].split('-')[0] === target).length;
         if (!lang && sent < 6000 && mine > list.length * 0.8) { stop(); host.remove(); tell('same'); return; }
