@@ -33,6 +33,21 @@ const LANGS: &[(&str, &str, &str)] = &[
     ("hi", "Hindi", "印地语"),
 ];
 
+/// The language pages are translated into. "ui" means whatever the interface itself
+/// speaks, so switching the interface switches the target with it.
+pub fn target(s: &Settings) -> String {
+    match s.translate_to.as_str() {
+        "ui" => {
+            if s.language == "zh" {
+                "zh-CN".into()
+            } else {
+                "en".into()
+            }
+        }
+        other => other.to_string(),
+    }
+}
+
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build().into()
 }
@@ -47,8 +62,10 @@ pub fn page_scripts(s: &Settings, host: &str, private: bool) -> String {
     let mut js = String::new();
     if translates_on(s, host) {
         let zh = s.language == "zh";
-        let have = LANGS.iter().find(|l| l.0 == s.translate_to).copied().unwrap_or(LANGS[0]);
+        let to = target(s);
+        let have = LANGS.iter().find(|l| l.0 == to).copied().unwrap_or(LANGS[0]);
         let (code, en, cn) = have;
+        let code = to.as_str();
         // A private tab's text is only sent when you press the button.
         let cfg = json!({
             "to": code,

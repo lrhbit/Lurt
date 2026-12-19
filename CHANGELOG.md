@@ -2,6 +2,12 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.1.0] - 2026-12-20
+
+### Changed
+
+- "Translate into" now starts on **Same as the interface**: switch the interface to Chinese and pages are translated into Chinese, switch it to English and they go into English. Pick a specific language instead and that choice wins. Switching either setting re-translates pages that are already translated, so the target changes on the spot.
+
 ## [1.0.9] - 2026-12-20
 
 ### Changed

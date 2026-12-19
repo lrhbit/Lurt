@@ -374,11 +374,16 @@ function renderBar() {
   renderShield();
   renderExt();
 }
+// The language the page is translated into: the setting, or the interface's own.
+function targetOf(s) {
+  const code = s.translate_to === 'ui' ? (s.language === 'zh' ? 'zh-CN' : 'en') : s.translate_to;
+  return LANGS.find(([c]) => c === code)?.[1] || 'English';
+}
 // The translator button: dim when switched off, lit while at work on the page you're on.
 function renderExt() {
   const s = S.settings; if (!s) return;
   const t = cur(); const state = (s.translate && t?.translation) || '';
-  const lang = LANGS.find(([c]) => c === s.translate_to)?.[1] || 'English';
+  const lang = targetOf(s);
   const tr = $('#tr');
   tr.classList.toggle('used', state === 'done' || state === 'busy');
   tr.classList.toggle('busy', state === 'busy');
@@ -411,8 +416,8 @@ function renderExtPop() {
   const on = s.translate;
   const siteOn = !s.translate_off.includes(host);
   const state = t.translation;
-  const lang = LANGS.find(([c]) => c === s.translate_to)?.[1] || 'English';
-  let status = !on ? 'Off. Text you translate goes to Microsoft'
+  const lang = targetOf(s);
+  let status = !on ? 'Off. Text you translate goes to Yandex'
     : !siteOn ? `Off on ${host}` : state === 'busy' ? 'Translating…' : state === 'done' ? `Translated into ${lang}`
     : state === 'failed' ? 'Translation failed' : state === 'same' ? `This page is already in ${lang}` : state === 'idle' ? 'Ready to translate this page'
     : 'Open a page in another language';
@@ -423,7 +428,7 @@ function renderExtPop() {
       body += `<button class="btn primary wide" data-x="run">${shown ? 'Show original' : state === 'failed' ? 'Try again' : 'Translate this page'}</button>`;
     }
     body += extSelect('Translate into', 'translate_to', LANGS, s.translate_to);
-    body += extRow('Translate automatically', 'Sends every foreign page to Microsoft', 'translate_auto', s.translate_auto);
+    body += extRow('Translate automatically', 'Sends every foreign page to Yandex', 'translate_auto', s.translate_auto);
   }
   if (on && host) body += extRow(`On ${host}`, 'Remembered for this site', 'site', siteOn);
   const html = `<div class="head">${icon('translate')}<div class="txt"><b>Translator</b><small>${esc(status)}</small></div>` +
@@ -1650,7 +1655,7 @@ const F = {
   updateLists: { type: 'buttons', items: [['updateLists', 'refresh', 'Update filter lists']] },
 };
 // Keep in step with `LANGS` in extensions.rs.
-const LANGS = [['en', 'English'], ['fr', 'French'], ['es', 'Spanish'], ['de', 'German'], ['it', 'Italian'], ['pt', 'Portuguese'], ['nl', 'Dutch'], ['ar', 'Arabic'],
+const LANGS = [['ui', 'Same as the interface'], ['en', 'English'], ['fr', 'French'], ['es', 'Spanish'], ['de', 'German'], ['it', 'Italian'], ['pt', 'Portuguese'], ['nl', 'Dutch'], ['ar', 'Arabic'],
   ['ru', 'Russian'], ['tr', 'Turkish'], ['pl', 'Polish'], ['sv', 'Swedish'], ['zh-CN', 'Chinese'], ['ja', 'Japanese'], ['ko', 'Korean'], ['hi', 'Hindi']];
 const SECTIONS = [
   { id: 'account', icon: 'folder', title: 'Your data', groups: [
@@ -2870,6 +2875,22 @@ const ZH = {
   'Start page only': '仅起始页',
   'Hidden': '隐藏',
   'Same as above': '同上',
+  'Same as the interface': '与界面一致',
+  'With their order on the bookmarks bar': '包括它们在收藏栏上的顺序',
+  'Kept until you delete them by hand': '保留下次手动删除',
+  'Passwords and forms included when you allow them': '你允许时会一并保存密码和表单',
+  'Save settings to a file': '把设置保存成文件',
+  'Load settings from a file': '从文件载入设置',
+  'Save the Lurt settings into a file, to load them on another PC': '把 Lurt 设置保存成文件，可换电脑时再载入',
+  'Theme, glass, layout, search engine and everything else on these pages': '主题、玻璃、布局、搜索引擎，以及这些页面上的其他所有设置',
+  'Cookies, sign-ins and site data': 'Cookie、登录状态与网站数据',
+  'Open data folder': '打开数据文件夹',
+  'Clear site data': '清除网站数据',
+  'Translate pages into': '把网页译成',
+  'Off': '关闭',
+  'Strict': '严格',
+  'Balanced': '均衡',
+  'Basic': '基础',
   'Off (use Windows)': '关闭（使用系统）',
   'Never': '从不',
   'After 5 min': '5 分钟后',
@@ -2881,10 +2902,6 @@ const ZH = {
   'Allow': '允许',
   'Ask where to save': '询问保存位置',
   'Open when finished': '完成后打开',
-  'Strict': '严格',
-  'Balanced': '均衡',
-  'Basic': '基本',
-  'Off': '关闭',
   'Custom': '自定义',
   'Custom…': '自定义…',
   'Clear list': '清空列表',
@@ -2964,7 +2981,6 @@ const ZH = {
   'Bookmark saved': '已保存书签',
 
   // Start page and dialogs
-  'About': '关于',
   'This deletes, for good:': '以下内容将被永久删除：',
   'Delete everything': '全部删除',
   'Saved passwords and autofill': '已保存的密码与自动填充',
@@ -2996,7 +3012,6 @@ const ZH = {
   'Download settings': '下载设置',
   'Open folder': '打开文件夹',
   'Paused': '已暂停',
-  'Done': '完成',
   'Canceled': '已取消',
   'Failed': '失败',
   'Ad and tracking servers': '广告与跟踪服务器',
@@ -3041,8 +3056,6 @@ const ZH = {
   'Downloading filter lists…': '正在下载过滤列表…',
   'Open mods folder': '打开模组文件夹',
   'Reload mods': '重新加载模组',
-  'Open data folder': '打开数据文件夹',
-  'Clear browsing data': '清除浏览数据',
   'Pick pages to delete': '选择要删除的页面',
   'Pages you visit show up here.': '你访问过的页面会显示在这里。',
   'Show in folder': '在文件夹中显示',
@@ -3075,7 +3088,6 @@ const ZH = {
   'Last 4 weeks': '最近 4 周',
   'All time': '全部时间',
   'Nothing matches that.': '没有匹配的内容。',
-  'Nothing here yet': '这里还是空的',
   'Search downloads': '搜索下载',
   'or the star to add pages here, or drag links onto this bar': '或用星标把页面加到这里，也可把链接拖到此栏',
   'No bookmarks yet.': '还没有收藏。',
@@ -3085,13 +3097,7 @@ const ZH = {
   'Blocks ads, trackers and malware.': '拦截广告、跟踪器与恶意软件。',
 
   // Second sweep: everything the first pass in the file missed
-  'Theme, glass, layout, search engine and everything else on these pages': '主题、毛玻璃、布局、搜索引擎，以及这些页面上的其他所有设置',
-  'With their order on the bookmarks bar': '顺序与收藏夹栏上一致',
-  'Cookies, sign-ins and site data': 'Cookie、登录状态与网站数据',
   'Cookies, sign-ins, cache and site data': 'Cookie、登录状态、缓存与网站数据',
-  'Passwords and forms included when you allow them': '允许时也包括密码与表单',
-  'Save settings to a file': '把设置保存为文件',
-  'Load settings from a file': '从文件载入设置',
   'Listed under Open with': '已在“打开方式”中列出',
   'Not listed under Open with': '未在“打开方式”中列出',
   'Delete all browser data?': '删除全部浏览器数据？',
@@ -3124,17 +3130,13 @@ const ZH = {
   "The file isn't on the server": '服务器上没有这个文件',
   'Lurt was closed': 'Lurt 被关闭了',
   'The download crashed': '下载进程崩溃了',
-  'Failed': '失败',
   'Bookmarked': '已收藏',
-  'Bookmark removed': '已取消收藏',
   "Your PDF edits aren't saved. Close again to discard them": 'PDF 修改还没保存，再点一次关闭就会丢弃',
   "Your PDF edits aren't saved. Do that again to discard them": 'PDF 修改还没保存，再操作一次就会丢弃',
   "Couldn't read its history. Close that browser and try again.": '读不到它的历史记录，先关掉那个浏览器再试',
   'Unknown browser profile': '不认识的浏览器配置',
 
   // Tooltips written straight into index.html
-  'Ad & tracker blocking': '广告与跟踪器拦截',
-  'Bookmarks, history & trackers': '收藏、历史与拦截',
   'Extension': '扩展',
   'Bookmark': '收藏',
 
@@ -3196,6 +3198,23 @@ const ZH_RULES = [
   [/^Import from (.+) failed: (.+)$/, '从 $1 导入失败：$2'],
   [/^Couldn't open history: (.+)$/, '无法打开历史记录：$1'],
   [/^Unexpected history format: (.+)$/, '历史记录格式不认识：$1'],
+  [/^Translated into (.+)$/, '已译成 $1'],
+  [/^Translate this page into (.+)$/, '把本页译成 $1'],
+  [/^This page is already in (.+)$/, '本页已经是 $1'],
+  [/^Translator is on\. Open a page in another language$/, '翻译已开启，打开一个其他语言的页面即可'],
+  [/^Translator is off$/, '翻译已关闭'],
+  [/^Translating this page…$/, '正在翻译本页…'],
+  [/^Translation failed$/, '翻译失败'],
+  [/^Translating…$/, '正在翻译…'],
+  [/^Ready to translate this page$/, '可以翻译本页了'],
+  [/^Off\. Text you translate goes to (.+)$/, '已关闭。翻译时文字会发给 $1'],
+  [/^Off on ([\w.-]+)$/, '已在 $1 上关闭'],
+  [/^On ([\w.-]+\.[a-z]{2,})$/, '在 $1 上'],
+  [/^Show original$/, '显示原文'],
+  [/^Translate this page$/, '翻译本页'],
+  [/^Try again$/, '重试'],
+  [/^Translate automatically$/, '自动翻译'],
+  [/^Sends every foreign page to (.+)$/, '把所有外语页面发给 $1'],
 ];
 
 const EN = new WeakMap();

@@ -1514,7 +1514,9 @@ impl App {
     /// take the old work off the pages it changes for, then run the extensions again.
     fn update_extensions(&mut self, old: &Settings) {
         let new = &self.settings;
-        let words = |s: &Settings, h: &str| (extensions::translates_on(s, h), s.translate_to.clone(), s.translate_auto);
+        let words = |s: &Settings, h: &str| {
+            (extensions::translates_on(s, h), extensions::target(s), s.translate_auto)
+        };
         let changed: Vec<u32> = self
             .w
             .tabs
@@ -1963,7 +1965,7 @@ impl App {
                     base: self.settings.translate_base.clone(),
                     key: self.settings.translate_key.clone(),
                     model: self.settings.translate_model.clone(),
-                    to: self.settings.translate_to.clone(),
+                    to: extensions::target(&self.settings),
                 };
                 extensions::translate(id, request, texts, job, self.proxy.clone());
             }

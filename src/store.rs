@@ -97,7 +97,8 @@ pub struct Settings {
     pub file_manager: String,
     /// Where rust-explorer.exe is, for "custom".
     pub file_manager_exe: String,
-    /// Extension: translate pages into `translate_to` (a language code like "en").
+    /// Extension: translate pages into `translate_to`, a language code like "en", or
+    /// "ui" to follow the interface language.
     pub translate: bool,
     /// "auto" (the free services) | "api" (your own OpenAI-compatible endpoint).
     pub translate_engine: String,
@@ -209,7 +210,7 @@ impl Default for Settings {
             translate_base: "https://api.deepseek.com/v1".into(),
             translate_key: String::new(),
             translate_model: "deepseek-chat".into(),
-            translate_to: "en".into(),
+            translate_to: "ui".into(),
             translate_auto: false,
             translate_off: Vec::new(),
         }
