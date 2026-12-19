@@ -126,11 +126,107 @@ fn google(a: &ureq::Agent, texts: &[String], to: &str) -> Option<Value> {
         .filter(|v| v.as_array().is_some_and(|a| a.len() == texts.len()))
 }
 
+/// Where the texts go and into what, copied out of Settings so the request can run
+/// on its own thread.
+#[derive(Clone)]
+pub struct Translator {
+    /// "auto" (the free services) | "api" (your own OpenAI-compatible endpoint).
+    pub kind: String,
+    pub base: String,
+    pub key: String,
+    pub model: String,
+    pub to: String,
+}
+
+/// For the prompt: the language an LLM is asked to write in.
+fn lang_name(code: &str) -> &'static str {
+    match code {
+        "zh-CN" => "Simplified Chinese",
+        "zh-TW" => "Traditional Chinese",
+        "en" => "English",
+        "ja" => "Japanese",
+        "ko" => "Korean",
+        "fr" => "French",
+        "de" => "German",
+        "es" => "Spanish",
+        "it" => "Italian",
+        "pt" => "Portuguese",
+        "ru" => "Russian",
+        "ar" => "Arabic",
+        "hi" => "Hindi",
+        "nl" => "Dutch",
+        "tr" => "Turkish",
+        "pl" => "Polish",
+        "sv" => "Swedish",
+        _ => "English",
+    }
+}
+
+/// The model may wrap its answer in a code fence.
+fn as_array(text: &str) -> Option<Value> {
+    let t = text.trim();
+    let t = t.strip_prefix("```json").or_else(|| t.strip_prefix("```")).unwrap_or(t);
+    let t = t.strip_suffix("```").unwrap_or(t).trim();
+    serde_json::from_str::<Value>(t).ok().filter(Value::is_array)
+}
+
+/// Your own key: any OpenAI-compatible chat endpoint (DeepSeek, Moonshot, a local
+/// server). This is the one that works from anywhere, but needs a key.
+fn via_api(job: &Translator, texts: &[String]) -> Option<Value> {
+    let key = job.key.trim();
+    let base = job.base.trim().trim_end_matches('/');
+    if key.is_empty() || base.is_empty() {
+        return None;
+    }
+    let items = serde_json::to_string(texts).ok()?;
+    let body = json!({
+        "model": job.model.trim(),
+        "temperature": 0,
+        "messages": [
+            {
+                "role": "system",
+                "content": format!(
+                    "Translate every string of this JSON array into {}. Answer with a JSON array of exactly the same length, translations only, nothing else.",
+                    lang_name(&job.to)
+                )
+            },
+            { "role": "user", "content": items }
+        ]
+    });
+    let a: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(60)))
+        .build()
+        .into();
+    let mut r = a
+        .post(&format!("{base}/chat/completions"))
+        .header("Authorization", &format!("Bearer {key}"))
+        .header("Content-Type", "application/json")
+        .send(body.to_string())
+        .ok()?;
+    let text = r.body_mut().with_config().limit(4 * 1024 * 1024).read_to_string().ok()?;
+    let v: Value = serde_json::from_str(&text).ok()?;
+    let content = v.get("choices")?.get(0)?.get("message")?.get("content")?.as_str()?;
+    let arr = as_array(content)?;
+    let arr = arr.as_array()?;
+    if arr.len() != texts.len() {
+        return None;
+    }
+    let mut out = Vec::with_capacity(arr.len());
+    for it in arr {
+        out.push(json!([it.as_str()?, ""]));
+    }
+    Some(Value::Array(out))
+}
+
 /// Translate a page's texts; the answer arrives as `Ev::Translated`.
-pub fn translate(tab: u32, request: u64, texts: Vec<String>, to: String, proxy: EventLoopProxy<Ev>) {
+pub fn translate(tab: u32, request: u64, texts: Vec<String>, job: Translator, proxy: EventLoopProxy<Ev>) {
     thread::spawn(move || {
         let a = agent();
-        let answer = microsoft(&a, &texts, &to).or_else(|| google(&a, &texts, &to));
+        // Free services first unless a key was picked as the way to go; whichever
+        // fails, the other one gets a turn.
+        let free = || microsoft(&a, &texts, &job.to).or_else(|| google(&a, &texts, &job.to));
+        let mine = || via_api(&job, &texts);
+        let answer = if job.kind == "api" { mine().or_else(free) } else { free().or_else(mine) };
         let _ = proxy.send_event(Ev::Translated(tab, request, answer.unwrap_or(Value::Null)));
     });
 }

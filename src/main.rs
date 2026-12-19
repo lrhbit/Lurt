@@ -14,6 +14,7 @@ mod importer;
 mod instance;
 mod pdfedit;
 mod splash;
+mod shell;
 mod store;
 mod tabs;
 mod util;
@@ -764,6 +765,17 @@ impl App {
 
     fn toast(&self, text: &str) {
         self.send(json!({ "t": "toast", "text": text }));
+    }
+
+    /// A folder, in Rust Explorer when it's installed (or picked in Settings) and in
+    /// Windows Explorer otherwise.
+    fn open_folder(&self, dir: &std::path::Path) {
+        shell::open_folder(&self.settings.file_manager, &self.settings.file_manager_exe, dir);
+    }
+
+    /// A file's folder.
+    fn show_in_folder(&self, file: &std::path::Path) {
+        shell::show_in_folder(&self.settings.file_manager, &self.settings.file_manager_exe, file);
     }
 
     fn focus_address(&self) {
@@ -1946,7 +1958,14 @@ impl App {
                     return;
                 }
                 self.translating += 1;
-                extensions::translate(id, request, texts, self.settings.translate_to.clone(), self.proxy.clone());
+                let job = extensions::Translator {
+                    kind: self.settings.translate_engine.clone(),
+                    base: self.settings.translate_base.clone(),
+                    key: self.settings.translate_key.clone(),
+                    model: self.settings.translate_model.clone(),
+                    to: self.settings.translate_to.clone(),
+                };
+                extensions::translate(id, request, texts, job, self.proxy.clone());
             }
             "trState" if self.settings.translate => {
                 let state = ["idle", "busy", "done", "failed", "same"].into_iter().find(|s| m["s"] == *s).unwrap_or("");
@@ -2315,14 +2334,15 @@ impl App {
                     self.toast("The file was moved or deleted");
                     return;
                 }
-                let mut c = std::process::Command::new("explorer");
                 if s("t") == "dlShow" {
-                    c.arg("/select,");
+                    self.show_in_folder(&path);
+                } else if !shell::open_file(&path.to_string_lossy()) {
+                    self.toast("Couldn't open that file");
                 }
-                let _ = c.arg(&path).spawn();
             }
             "dlFolder" => {
-                let _ = std::process::Command::new("explorer").arg(self.download_dir()).spawn();
+                let dir = self.download_dir();
+                self.open_folder(&dir);
             }
             "dlPickDir" => {
                 let start = self.download_dir().to_string_lossy().into_owned();
@@ -2412,7 +2432,8 @@ impl App {
                 self.send_default_browser();
             }
             "openData" => {
-                let _ = std::process::Command::new("explorer").arg(&self.store.dir).spawn();
+                let dir = self.store.dir.clone();
+                self.open_folder(&dir);
             }
             "exportSettings" => {
                 let dir = dirs::download_dir().unwrap_or_else(|| self.store.dir.clone());
@@ -2421,7 +2442,7 @@ impl App {
                 match text.map_err(|e| e.to_string()).and_then(|t| std::fs::write(&path, t).map_err(|e| e.to_string())) {
                     Ok(()) => {
                         self.toast("Settings saved to Downloads");
-                        let _ = std::process::Command::new("explorer").arg("/select,").arg(&path).spawn();
+                        self.show_in_folder(&path);
                     }
                     Err(e) => self.toast(&format!("Couldn't save settings: {e}")),
                 }
@@ -2450,7 +2471,8 @@ impl App {
                 }
             }
             "openMods" => {
-                let _ = std::process::Command::new("explorer").arg(self.store.mods_dir()).spawn();
+                let dir = self.store.mods_dir();
+                self.open_folder(&dir);
             }
             "devtools" => {
                 if let Some(v) = self.active_view() {

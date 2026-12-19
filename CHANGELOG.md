@@ -2,6 +2,13 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.0.7] - 2026-12-20
+
+### Added
+
+- **A translation path that works from mainland China.** The free Microsoft endpoint is gone (it answers 404 now) and Google is blocked there, so Settings > Extensions now takes your own key: any OpenAI-compatible endpoint (DeepSeek by default, Moonshot, a local server). Both routes are tried either way, so whichever one is reachable answers.
+- **Open folders with Rust Explorer.** `rust-explorer` from WinRust is picked up when it's installed (LOCALAPPDATA\Programs\WinRust, PROGRAMFILES, or on PATH); the path can also be typed in by hand. Windows Explorer is only the fallback, so the download folder, the data folder and "Show in folder" no longer hand you to Explorer.
+
 ## [1.0.6] - 2026-12-20
 
 ### Fixed

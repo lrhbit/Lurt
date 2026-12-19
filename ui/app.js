@@ -1746,6 +1746,10 @@ const SECTIONS = [
     ['Translator', [
       { k: 'translate', label: 'Translate pages', desc: 'Adds a Translate button to pages in other languages. The page text you translate is sent to Microsoft Translator. Reloads open tabs', type: 'toggle', kw: 'translate translation language google' },
       { k: 'translate_to', label: 'Translate into', type: 'select', opts: LANGS, kw: 'language' },
+      { k: 'translate_engine', label: 'Translation service', type: 'select', opts: [['auto', 'Free services'], ['api', 'My own API key']], desc: 'The free services need no key, but they are often blocked in China. Your own key is the reliable way', kw: 'engine service api key' },
+      { k: 'translate_base', label: 'API address', desc: 'An OpenAI-compatible endpoint: DeepSeek, Moonshot, a local server', type: 'text', placeholder: 'https://api.deepseek.com/v1', kw: 'base url endpoint api' },
+      { k: 'translate_model', label: 'Model', type: 'text', placeholder: 'deepseek-chat', kw: 'model name' },
+      { k: 'translate_key', label: 'API key', desc: 'Kept in settings.json on this PC and sent only to that address', type: 'text', placeholder: 'sk-…', kw: 'key token secret' },
       { k: 'translate_auto', label: 'Translate automatically', desc: 'Sends the text of every page in another language to Microsoft without asking, including pages you are signed in to. Private tabs always ask', type: 'toggle', kw: 'auto translate' },
     ]],
   ] },
@@ -1753,6 +1757,8 @@ const SECTIONS = [
     ['Where downloads go', [
       { type: 'dlDir', label: 'Download folder', kw: 'location path save folder directory' },
       { k: 'download_ask', label: 'Ask where to save each file', desc: 'Shows a Save as window for every download', type: 'toggle', kw: 'save as location' },
+      { k: 'file_manager', label: 'Open folders with', desc: 'Rust Explorer is rust-explorer, the file manager from WinRust. Automatic uses it when it is installed and Windows Explorer otherwise', type: 'select', opts: [['auto', 'Automatic'], ['system', 'Windows Explorer'], ['custom', 'Rust Explorer']], kw: 'file manager explorer rust winrust folder open' },
+      { k: 'file_manager_exe', label: 'Rust Explorer path', desc: 'Where rust-explorer.exe is, if it is not in a usual place', type: 'text', placeholder: 'C:\\WinRust\\rust-explorer.exe', kw: 'path exe rust explorer' },
     ]],
     ['File types', [{ type: 'dlRules', label: 'File type rules', kw: 'extension block allow exe zip pdf open automatically type' }]],
   ] },
@@ -3131,6 +3137,24 @@ const ZH = {
   'Bookmarks, history & trackers': '收藏、历史与拦截',
   'Extension': '扩展',
   'Bookmark': '收藏',
+
+  // Folders and the translator's own key
+  'Open folders with': '用什么打开文件夹',
+  'Rust Explorer is rust-explorer, the file manager from WinRust. Automatic uses it when it is installed and Windows Explorer otherwise': 'Rust Explorer 就是 WinRust 里的 rust-explorer。选“自动”时装了它就用它，没装就用 Windows 资源管理器',
+  'Automatic': '自动',
+  'Windows Explorer': 'Windows 资源管理器',
+  'Rust Explorer': 'Rust Explorer',
+  'Rust Explorer path': 'Rust Explorer 路径',
+  'Where rust-explorer.exe is, if it is not in a usual place': 'rust-explorer.exe 在哪儿，装在非常规位置时填这里',
+  'Translation service': '翻译服务',
+  'Free services': '免费接口',
+  'My own API key': '自带密钥',
+  'The free services need no key, but they are often blocked in China. Your own key is the reliable way': '免费接口不用填密钥，但在国内经常连不上。填自己的密钥最稳',
+  'API address': '接口地址',
+  'An OpenAI-compatible endpoint: DeepSeek, Moonshot, a local server': '兼容 OpenAI 的地址：DeepSeek、Moonshot、本地服务都行',
+  'Model': '模型',
+  'API key': '密钥',
+  'Kept in settings.json on this PC and sent only to that address': '只存在本机 settings.json 里，只会发到上面那个地址',
 };
 
 // Text that Rust builds at run time: patterns rather than exact strings.

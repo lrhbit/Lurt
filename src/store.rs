@@ -93,8 +93,18 @@ pub struct Settings {
     pub bookmarks_bar: String,
     /// Delete history older than this many days, automatically. 0 = keep forever.
     pub history_days: u32,
+    /// Folders open with: "auto" (Rust Explorer if installed) | "system" | "custom".
+    pub file_manager: String,
+    /// Where rust-explorer.exe is, for "custom".
+    pub file_manager_exe: String,
     /// Extension: translate pages into `translate_to` (a language code like "en").
     pub translate: bool,
+    /// "auto" (the free services) | "api" (your own OpenAI-compatible endpoint).
+    pub translate_engine: String,
+    /// The endpoint, for "api": e.g. https://api.deepseek.com/v1
+    pub translate_base: String,
+    pub translate_key: String,
+    pub translate_model: String,
     pub translate_to: String,
     /// Translate foreign pages without waiting for the button.
     pub translate_auto: bool,
@@ -193,6 +203,12 @@ impl Default for Settings {
             bookmarks_bar: "always".into(),
             history_days: 0,
             translate: false,
+            file_manager: "auto".into(),
+            file_manager_exe: String::new(),
+            translate_engine: "auto".into(),
+            translate_base: "https://api.deepseek.com/v1".into(),
+            translate_key: String::new(),
+            translate_model: "deepseek-chat".into(),
             translate_to: "en".into(),
             translate_auto: false,
             translate_off: Vec::new(),
