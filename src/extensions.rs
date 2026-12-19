@@ -41,7 +41,8 @@ pub fn page_scripts(s: &Settings, host: &str, private: bool) -> String {
     let mut js = String::new();
     if translates_on(s, host) {
         let zh = s.language == "zh";
-        let (code, en, cn) = LANGS.iter().find(|(c, ..)| *c == s.translate_to).unwrap_or(&LANGS[0]);
+        let have = LANGS.iter().find(|l| l.0 == s.translate_to).copied().unwrap_or(LANGS[0]);
+        let (code, en, cn) = have;
         // A private tab's text is only sent when you press the button.
         let cfg = json!({
             "to": code,
