@@ -30,36 +30,51 @@ pub fn picture(mode: &str, own: &str, dir: &Path) -> Option<String> {
     }
 }
 
-/// Bing's picture of the day, remembered per day so a new tab costs nothing.
+/// Bing's picture of the day: fetched once, kept on disk, and handed over as a `data:` URL.
+/// Reading it back from this PC is instant, where a link would make every new tab wait for
+/// the network.
 fn bing(dir: &Path) -> Option<String> {
-    let cache = dir.join("start-photo.json");
+    let (meta, pic) = (dir.join("start-photo.json"), dir.join("start-photo.jpg"));
     let day = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs() / 86_400;
-    let saved = fs::read_to_string(&cache).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
-    if let Some(v) = &saved {
-        if v["day"].as_u64() == Some(day) {
-            if let Some(url) = v["url"].as_str() {
-                return Some(url.to_string());
-            }
+    let saved = fs::read_to_string(&meta).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    let today = saved.as_ref().is_some_and(|v| v["day"].as_u64() == Some(day));
+    if today {
+        if let Some(data) = fs::read(&pic).ok().and_then(|b| as_data_url(&b, "image/jpeg")) {
+            return Some(data);
         }
     }
-    let fetched = (|| {
-        let text = agent()
-            .get("https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN")
-            .call()
-            .ok()?
-            .body_mut()
-            .with_config()
-            .limit(64 * 1024)
-            .read_to_string()
-            .ok()?;
-        let v: Value = serde_json::from_str(&text).ok()?;
-        let url = v["images"][0]["url"].as_str()?;
-        let full = if url.starts_with("http") { url.to_string() } else { format!("https://www.bing.com{url}") };
-        let _ = fs::write(&cache, json!({ "day": day, "url": full }).to_string());
-        Some(full)
-    })();
-    // The picture from yesterday beats a blank page when the request fails.
-    fetched.or_else(|| saved.and_then(|v| v["url"].as_str().map(str::to_string)))
+    let url = bing_url()?;
+    let bytes = download(&url)?;
+    let _ = fs::write(&pic, &bytes);
+    let _ = fs::write(&meta, json!({ "day": day, "url": url }).to_string());
+    as_data_url(&bytes, mime_of(&url))
+}
+
+/// The picture's address from Bing's index.
+fn bing_url() -> Option<String> {
+    let text = agent()
+        .get("https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN")
+        .call()
+        .ok()?
+        .body_mut()
+        .with_config()
+        .limit(64 * 1024)
+        .read_to_string()
+        .ok()?;
+    let v: Value = serde_json::from_str(&text).ok()?;
+    let url = v["images"][0]["url"].as_str()?;
+    Some(if url.starts_with("http") { url.to_string() } else { format!("https://www.bing.com{url}") })
+}
+
+fn download(url: &str) -> Option<Vec<u8>> {
+    let bytes = agent().get(url).call().ok()?.body_mut().with_config().limit(MAX_FILE as usize).read_to_vec().ok()?;
+    // A truncated or HTML answer is not a picture: JPEG, PNG, WebP or GIF have their own start.
+    let head = bytes.get(..4)?;
+    let ok = head.starts_with(&[0xFF, 0xD8])
+        || head.starts_with(&[0x89, b'P', b'N', b'G'])
+        || head.starts_with(b"RIFF")
+        || head.starts_with(b"GIF8");
+    if ok { Some(bytes) } else { None }
 }
 
 fn own_picture(own: &str) -> Option<String> {
@@ -78,16 +93,33 @@ fn own_picture(own: &str) -> Option<String> {
         return None;
     }
     let bytes = fs::read(path).ok()?;
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    let mime = match ext.as_str() {
-        "png" => "image/png",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "avif" => "image/avif",
-        "bmp" => "image/bmp",
-        _ => "image/jpeg",
-    };
-    Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
+    as_data_url(&bytes, mime_of(own))
+}
+
+/// The picture type, from the end of a path or a link.
+fn mime_of(name: &str) -> &'static str {
+    let low = name.to_ascii_lowercase();
+    let low = low.split(['?', '#']).next().unwrap_or(low.as_str());
+    if low.ends_with(".png") {
+        "image/png"
+    } else if low.ends_with(".gif") {
+        "image/gif"
+    } else if low.ends_with(".webp") {
+        "image/webp"
+    } else if low.ends_with(".avif") {
+        "image/avif"
+    } else if low.ends_with(".bmp") {
+        "image/bmp"
+    } else {
+        "image/jpeg"
+    }
+}
+
+fn as_data_url(bytes: &[u8], mime: &str) -> Option<String> {
+    if bytes.is_empty() || bytes.len() as u64 > MAX_FILE {
+        return None;
+    }
+    Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
 /// A link that already ends in a picture: hand it straight to the page.

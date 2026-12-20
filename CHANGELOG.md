@@ -6,7 +6,7 @@ All notable changes to Lurt are listed here, newest first.
 
 ### Fixed
 
-- The start page's background was gone after a restart with the picture still chosen: the page only asked for it when it came back from a web page, never on the first start page of a launch. It now asks once per launch, and Lurt keeps the resolved picture, so a new tab costs no request. A picture that fails to load is retried the next time the start page shows.
+- The start page's background took a couple of seconds to appear on every new tab, and could be missing after a restart. Three things were wrong: the page asked for the picture only when the start page came back from a web page, never on the first one of a launch; the answer was thrown away instead of kept; and Bing's was handed over as a link, so every tab waited for the network. The picture is now fetched once at launch, kept by Lurt, and Bing's is downloaded to `Lurt data/start-photo.jpg` and handed over from there, which reads in milliseconds.
 
 ## [1.5.7] - 2026-12-20
 

@@ -334,12 +334,12 @@ body.waking #wake { display: grid; animation: wake-in .28s var(--ease); }
 }
 body.start-bg #start { background: none; }
 #start-bg, #start-bg-shade { position: absolute; inset: 0; width: 100%; height: 100%; }
-#start-bg { object-fit: cover; opacity: 0; transition: opacity .5s var(--ease); }
+#start-bg { object-fit: cover; opacity: 0; transition: opacity .3s var(--ease); }
 body.start-bg #start-bg { opacity: 1; }
 /* A wash so the clock and the box stay readable on a bright picture. */
 #start-bg-shade {
   background: linear-gradient(rgb(0 0 0 / .45), rgb(0 0 0 / .7));
-  opacity: 0; transition: opacity .5s var(--ease); pointer-events: none;
+  opacity: 0; transition: opacity .3s var(--ease); pointer-events: none;
 }
 body.start-bg #start-bg-shade { opacity: 1; }
 html[data-mode="light"] #start-bg-shade { background: linear-gradient(rgb(var(--base) / .3), rgb(var(--base) / .55)); }

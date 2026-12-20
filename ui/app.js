@@ -111,6 +111,8 @@ const H = {
     applyLook();
     renderExt();
     if (!document.activeElement?.closest('#settings, #side')) renderSettings();
+    // Fetch the start page's picture now, not when you first open a tab, so it is ready.
+    if (!S.bgSeen) { S.bgSeen = true; send({ t: 'startBg' }); }
   },
   scriptSrc(m) {
     S.src = { id: m.id, dirty: false };
