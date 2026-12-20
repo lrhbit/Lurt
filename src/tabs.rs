@@ -377,9 +377,7 @@ pub fn add_preload(view: &WebView, js: &str) -> Option<Preload> {
     // The handle comes back through this callback, not from the call.
     let handler = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |res, id| {
         if res.is_ok() {
-            // The id arrives as a wide string, not as the `PWSTR` the raw binding uses.
-            let wide = unsafe { id.as_wide() };
-            *taken.borrow_mut() = Some(String::from_utf16_lossy(wide));
+            *taken.borrow_mut() = Some(id);
         }
         Ok(())
     }));
