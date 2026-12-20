@@ -1,7 +1,7 @@
 //! Page views (one WebView2 per awake tab) and the native hooks Lurt adds to them:
 //! request blocking, fullscreen, URL/history tracking and page snapshots.
 
-use std::{rc::Rc, time::Instant};
+use std::{cell::RefCell, rc::Rc, time::Instant};
 
 use tao::{event_loop::EventLoopProxy, window::Window};
 use webview2_com::{
@@ -32,7 +32,7 @@ pub struct Tab {
     /// `None` while the tab is a fresh start page or asleep.
     pub view: Option<WebView>,
     /// Handle of the `document-start` script this view carries, if any.
-    pub start_id: Option<String>,
+    pub start_id: Option<Preload>,
     /// The text behind that handle, so a change can be noticed without reloading.
     pub start_src: String,
     pub url: String,
@@ -360,30 +360,35 @@ pub fn create(
     Some((view, preload))
 }
 
-/// Have a view run `js` in every document it loads from now on, and hand back the
-/// handle that takes it out again. The start-up scripts a view is built with are
-/// fixed for its lifetime, which is why user scripts that need `document-start`
-/// are registered this way instead: a changed script can then replace its own.
-pub fn add_preload(view: &WebView, js: &str) -> Option<String> {
+/// A script a view runs in every document it loads, and the handle that takes it
+/// out again. The start-up scripts a view is born with are fixed for its lifetime,
+/// which is why user scripts that need `document-start` come through here instead:
+/// a changed one can be taken out and a new one put in.
+pub struct Preload(Rc<RefCell<Option<String>>>);
+
+/// Put `js` in front of every document this view loads from now on.
+pub fn add_preload(view: &WebView, js: &str) -> Option<Preload> {
     if js.trim().is_empty() {
         return None;
     }
     let wv = view.webview().cast::<ICoreWebView2>().ok()?;
-    let id = unsafe {
-        wv.AddScriptToExecuteOnDocumentCreated(
-            &HSTRING::from(js),
-            None::<&ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>,
-        )
-        .ok()?
-    };
-    Some(take_pwstr(id))
+    let slot: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    let taken = slot.clone();
+    // The handle comes back through this callback, not from the call.
+    let handler = ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |res, id| {
+        if res.is_ok() {
+            *taken.borrow_mut() = Some(take_pwstr(id));
+        }
+        Ok(())
+    }));
+    unsafe { wv.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(js), &handler).ok()? }
+    Some(Preload(slot))
 }
 
 /// Take out a script that `add_preload` put in.
-pub fn drop_preload(view: &WebView, id: &str) {
-    if id.is_empty() {
-        return;
-    }
+pub fn drop_preload(view: &WebView, preload: &Preload) {
+    let id = preload.0.borrow_mut().take();
+    let Some(id) = id else { return };
     let Ok(wv) = view.webview().cast::<ICoreWebView2>() else { return };
     let _ = unsafe { wv.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(id)) };
 }
