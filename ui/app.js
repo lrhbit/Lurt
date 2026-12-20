@@ -3386,6 +3386,30 @@ function tr(s) {
 
 let i18nBusy = false;
 
+// Back to English. Every string that came from the ZH table was put in place of the
+// English one, which is kept in EN; putting it back is the only way to undo a pass
+// without re-rendering every view of the window. Missing this function made the
+// switch to English throw before the setting was even sent to Rust.
+function i18nRestore() {
+  const root = $('#app');
+  if (!root) return;
+  i18nBusy = true;
+  const put = (n) => {
+    const was = EN.get(n);
+    if (was === undefined) return;
+    if (n.nodeType === 3) {
+      if (n.nodeValue !== was) n.nodeValue = was;
+    } else if (n.nodeType === 1) {
+      for (const a in was) if (n.getAttribute(a) !== was[a]) n.setAttribute(a, was[a]);
+    }
+    EN.delete(n);
+  };
+  put(root);
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) put(walk.currentNode);
+  i18nBusy = false;
+}
+
 // Deliberately synchronous: it runs from a mutation callback and from applyLook, both
 // of which happen before the browser paints, so a re-render never shows its English
 // first and then turns into Chinese. A timer here would land after one frame and flicker.

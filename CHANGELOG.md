@@ -2,6 +2,12 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.5.3] - 2026-12-20
+
+### Fixed
+
+- **Switching the interface language back to English did nothing.** English is the text in the markup, and Chinese is written over it, so going back means putting the English back; that function was called but had never been written. The call threw inside the code that applies a setting, before the new value was sent to Rust, so the switch and every later click in that window were dropped. It is written now.
+
 ## [1.5.2] - 2026-12-20
 
 ### Changed
