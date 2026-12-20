@@ -2706,13 +2706,13 @@ impl App {
             "scriptOpen" => {
                 let id = s("id");
                 match userscripts::source(&self.scripts_dir(), &id) {
-                    Ok(src) => self.send(&json!({ "t": "scriptSrc", "id": id, "src": src })),
+                    Ok(src) => self.send(json!({ "t": "scriptSrc", "id": id, "src": src })),
                     Err(e) => self.toast(&e),
                 }
             }
             "scriptNew" => match userscripts::create(&self.scripts_dir()) {
                 Ok((id, src)) => {
-                    self.send(&json!({ "t": "scriptSrc", "id": id, "src": src, "fresh": true }));
+                    self.send(json!({ "t": "scriptSrc", "id": id, "src": src, "fresh": true }));
                     self.send_settings();
                 }
                 Err(e) => self.toast(&e),
@@ -2725,7 +2725,7 @@ impl App {
                         std::thread::spawn(move || userscripts::prefetch(&dir));
                         let n = self.apply_script(&sc);
                         self.send_settings();
-                        self.send(&json!({ "t": "scriptSaved", "id": sc.id, "tabs": n }));
+                        self.send(json!({ "t": "scriptSaved", "id": sc.id, "tabs": n }));
                         self.toast(&format!("Saved {}", sc.id));
                     }
                     Err(e) => self.toast(&e),
