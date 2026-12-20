@@ -5,14 +5,10 @@
 //! resolved here in Rust and handed to the UI as a plain URL or a `data:` URL, so the page
 //! never has to deal with cross-origin rules.
 
-use std::{
-    fs,
-    path::Path,
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use std::{fs, path::Path, time::Duration};
 
 use base64::Engine as _;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 /// Pictures bigger than this are refused: they would cost more memory than they are worth.
 const MAX_FILE: u64 = 24 * 1024 * 1024;
@@ -21,32 +17,22 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(12))).build().into()
 }
 
-/// What the start page should paint, for the current settings.
-pub fn picture(mode: &str, own: &str, dir: &Path) -> Option<String> {
+/// What the start page should paint, for the current settings. Nothing is written to disk:
+/// Lurt keeps the answer for the session, which is all a tab needs.
+pub fn picture(mode: &str, own: &str) -> Option<String> {
     match mode {
-        "bing" => bing(dir),
+        "bing" => bing(),
         "url" => own_picture(own),
         _ => None,
     }
 }
 
-/// Bing's picture of the day: fetched once, kept on disk, and handed over as a `data:` URL.
-/// Reading it back from this PC is instant, where a link would make every new tab wait for
-/// the network.
-fn bing(dir: &Path) -> Option<String> {
-    let (meta, pic) = (dir.join("start-photo.json"), dir.join("start-photo.jpg"));
-    let day = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs() / 86_400;
-    let saved = fs::read_to_string(&meta).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
-    let today = saved.as_ref().is_some_and(|v| v["day"].as_u64() == Some(day));
-    if today {
-        if let Some(data) = fs::read(&pic).ok().and_then(|b| as_data_url(&b, "image/jpeg")) {
-            return Some(data);
-        }
-    }
+/// Bing's picture of the day, downloaded and handed over as a `data:` URL. Downloading it
+/// rather than passing the link on means a new tab paints it from memory instead of waiting
+/// for the network every time.
+fn bing() -> Option<String> {
     let url = bing_url()?;
     let bytes = download(&url)?;
-    let _ = fs::write(&pic, &bytes);
-    let _ = fs::write(&meta, json!({ "day": day, "url": url }).to_string());
     as_data_url(&bytes, mime_of(&url))
 }
 

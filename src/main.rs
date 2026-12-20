@@ -1378,11 +1378,10 @@ impl App {
             self.send(json!({ "t": "startBg", "img": null }));
             return;
         }
-        let (mode, own, dir) =
-            (self.settings.start_bg.clone(), self.settings.start_bg_url.clone(), self.store.dir.clone());
+        let (mode, own) = (self.settings.start_bg.clone(), self.settings.start_bg_url.clone());
         let proxy = self.proxy.clone();
         std::thread::spawn(move || {
-            let img = startbg::picture(&mode, &own, &dir);
+            let img = startbg::picture(&mode, &own);
             let _ = proxy.send_event(Ev::StartBg(img));
         });
     }
