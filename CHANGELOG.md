@@ -2,6 +2,14 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.4.0] - 2026-12-20
+
+### Added
+
+- **Installing**: a page that opens or downloads a `.user.js` (a Greasy Fork "Install this script" button, a raw GitHub link) no longer becomes a page or a file in Downloads. Lurt fetches it, shows its name, version, description and every `@match` line, and waits for Install or Cancel. Installing reloads the page, so it starts working at once.
+- `@require` libraries and `@resource` files: fetched once into `mods/scripts/.requires` (keyed on the URL, so they survive restarts) and injected ahead of the script, in order. A script whose library never arrived is skipped with a console warning instead of half-running.
+- `GM_getResourceText`, `GM_getResourceURL`, `GM_registerMenuCommand` (the commands appear under the script in Settings, for the page they registered on) and `GM_addValueChangeListener` (fired when another tab or another script writes the same value).
+
 ## [1.3.0] - 2026-12-20
 
 ### Added

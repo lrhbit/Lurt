@@ -1028,3 +1028,27 @@ html[data-skin="edge"] #side { border-radius: 0 0 0 var(--r); }
 html[data-skin="edge"] .btn { border-radius: 4px; }
 html[data-skin="edge"] .switch i { border-radius: 9px; }
 html[data-skin="edge"] .letter { border-radius: 3px; }
+
+/* ---------- install a user script ---------------------------------------- */
+#install {
+  position: fixed; z-index: 33; left: 50%; top: 50%; padding: 0; display: flex; flex-direction: column;
+  width: min(520px, calc(100vw - 48px)); max-height: min(560px, calc(100vh - 64px)); overflow: hidden;
+  background: linear-gradient(180deg, rgb(var(--base) / .86), rgb(var(--base) / .93));
+  backdrop-filter: blur(30px) saturate(1.6);
+  opacity: 0; pointer-events: none; transform: translate(-50%, -48%) scale(.985);
+  transition: opacity .2s var(--ease), transform .28s var(--ease);
+}
+body.install-open #install { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%); }
+body.install-open #scrim { opacity: 1; pointer-events: auto; z-index: 32; }
+#install header { display: flex; align-items: center; gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--hair); }
+#install header h2 { font-size: 13.5px; font-weight: 600; flex: 1; }
+#install .body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; }
+#install .name { font-size: 16px; font-weight: 600; }
+#install .name small { font-weight: 500; color: var(--fg3); font-size: 12px; margin-left: 6px; }
+#install .meta { font-size: 12px; color: var(--fg3); }
+#install .desc { font-size: 12.5px; color: var(--fg2); line-height: 1.45; }
+#install .matches { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+#install .matches code { font-size: 11.5px; background: var(--hover); border-radius: 6px; padding: 4px 7px; word-break: break-all; }
+#install .warn { font-size: 11.5px; color: var(--fg2); line-height: 1.45; background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-radius: 9px; padding: 8px 10px; }
+#install .btns { display: flex; gap: 8px; justify-content: flex-end; padding: 11px 16px; border-top: 1px solid var(--hair); }

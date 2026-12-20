@@ -8,6 +8,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::Mutex,
+    time::Duration,
 };
 
 use serde_json::{Value, json};
@@ -23,6 +24,10 @@ pub struct Script {
     pub excludes: Vec<String>,
     /// "start" | "end" | "idle"
     pub run_at: String,
+    /// Libraries to have loaded before the script runs, cached in `.requires`.
+    pub requires: Vec<String>,
+    /// `@resource NAME URL`, fetched into the same cache.
+    pub resources: Vec<(String, String)>,
     pub code: String,
 }
 
@@ -36,6 +41,8 @@ fn parse(id: &str, src: &str) -> Script {
         matches: Vec::new(),
         excludes: Vec::new(),
         run_at: "end".to_string(),
+        requires: Vec::new(),
+        resources: Vec::new(),
         code: src.to_string(),
     };
     for line in src.lines().take(300) {
@@ -56,6 +63,12 @@ fn parse(id: &str, src: &str) -> Script {
             "@version" => sc.version = v.to_string(),
             "@description" if sc.desc.is_empty() => sc.desc = v.to_string(),
             "@match" | "@include" => sc.matches.push(v.to_string()),
+            "@require" => sc.requires.push(v.to_string()),
+            "@resource" => {
+                if let Some((name, url)) = v.split_once(char::is_whitespace) {
+                    sc.resources.push((name.to_string(), url.trim().to_string()));
+                }
+            }
             "@exclude" | "@exclude-match" => sc.excludes.push(v.to_string()),
             "@run-at" => {
                 sc.run_at = match v {
@@ -90,6 +103,94 @@ pub fn load(dir: &Path) -> Vec<Script> {
         out.push(parse(id, &src));
     }
     out
+}
+
+/// Whether an address (or a download's file name) is a user script rather than a page.
+pub fn looks_like_script(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase();
+    path.ends_with(".user.js")
+}
+
+/// Install a script file under `dir`, returning the file name used.
+pub fn install(dir: &Path, name: &str, source: &str) -> Result<String, String> {
+    let _ = fs::create_dir_all(dir);
+    let stem = name.trim_end_matches(".user.js").trim_end_matches(".js").trim();
+    let stem = if stem.is_empty() { "script" } else { stem };
+    // Keep it a plain file name: metadata names can be anything.
+    let safe: String = stem
+        .chars()
+        .map(|c| if c.is_control() || "<>:/\\|?*".contains(c) { '-' } else { c })
+        .take(80)
+        .collect();
+    let file = format!("{}.user.js", safe.trim());
+    if source.len() > 4 * 1024 * 1024 {
+        return Err("That script is too big".into());
+    }
+    if !source.contains("==UserScript==") {
+        return Err("That file has no ==UserScript== block".into());
+    }
+    fs::write(dir.join(&file), source).map_err(|e| format!("Couldn't save the script: {e}"))?;
+    Ok(file)
+}
+
+/// A stable name for a URL, so the cache survives restarts and edits.
+fn key_of(url: &str) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in url.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
+
+fn cache_dir(dir: &Path) -> PathBuf {
+    dir.join(".requires")
+}
+
+fn ext_of(url: &str) -> &'static str {
+    let path = url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase();
+    if path.ends_with(".css") {
+        ".css"
+    } else if path.ends_with(".json") {
+        ".json"
+    } else {
+        ".js"
+    }
+}
+
+/// Where a `@require` / `@resource` URL is kept once fetched.
+fn cache_path(dir: &Path, url: &str) -> PathBuf {
+    cache_dir(dir).join(format!("{}{}", key_of(url), ext_of(url)))
+}
+
+/// Fetch every library the scripts ask for that isn't cached yet. Meant for a
+/// background thread: nothing here may block a page.
+pub fn prefetch(dir: &Path) {
+    let scripts = load(dir);
+    let mut wanted: Vec<String> = Vec::new();
+    for sc in &scripts {
+        wanted.extend(sc.requires.iter().cloned());
+        wanted.extend(sc.resources.iter().map(|(_, u)| u.clone()));
+    }
+    wanted.sort();
+    wanted.dedup();
+    let missing: Vec<String> = wanted.into_iter().filter(|u| !cache_path(dir, u).exists()).collect();
+    if missing.is_empty() {
+        return;
+    }
+    let _ = fs::create_dir_all(cache_dir(dir));
+    let a: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(25)))
+        .build()
+        .into();
+    for url in missing {
+        if !(url.starts_with("https://") || url.starts_with("http://")) {
+            continue;
+        }
+        let Ok(mut r) = a.get(&url).call() else { continue };
+        let Ok(text) = r.body_mut().with_config().limit(4 * 1024 * 1024).read_to_string() else { continue };
+        let _ = fs::write(cache_path(dir, &url), text);
+    }
 }
 
 /// `*` and `?`, the way a match pattern uses them.
@@ -211,8 +312,24 @@ pub fn del_value(dir: &Path, id: &str, key: &str) {
 // ---- injection -------------------------------------------------------------------
 
 /// The bridge, with this page's values folded in.
-fn bridge(dir: &Path) -> String {
-    include_str!("gm.js").replace("__VALUES__", &read_values(dir).to_string())
+fn bridge(dir: &Path, stack: &[Script]) -> String {
+    let mut res = serde_json::Map::new();
+    for sc in stack {
+        let mut one = serde_json::Map::new();
+        for (name, url) in &sc.resources {
+            if let Ok(text) = fs::read_to_string(cache_path(dir, url)) {
+                if text.len() <= 512 * 1024 {
+                    one.insert(name.clone(), Value::String(text));
+                }
+            }
+        }
+        if !one.is_empty() {
+            res.insert(sc.id.clone(), Value::Object(one));
+        }
+    }
+    include_str!("gm.js")
+        .replace("__VALUES__", &read_values(dir).to_string())
+        .replace("__RES__", &Value::Object(res).to_string())
 }
 
 /// The scripts to run at `at` ("start" | "end" | "idle") on `url`, wrapped so one
@@ -226,18 +343,52 @@ pub fn injection(dir: &Path, off: &[String], url: &str, at: &str) -> String {
         return String::new();
     }
     let mut js = String::from("(()=>{\n");
-    js.push_str(&bridge(dir));
+    js.push_str(&bridge(dir, &stack));
     js.push('\n');
     for sc in &stack {
+        // A library that never arrived would leave the script in a half state: skip it.
+        let mut libs = String::new();
+        let mut complete = true;
+        for url in &sc.requires {
+            match fs::read_to_string(cache_path(dir, url)) {
+                Ok(text) => {
+                    libs.push_str(&text);
+                    libs.push('\n');
+                }
+                Err(_) => complete = false,
+            }
+        }
+        if !complete {
+            js.push_str(&format!("console.warn('[lurt script {}] a @require library is missing, so it was skipped');\n", json!(sc.id)));
+            continue;
+        }
         js.push_str(&format!(
-            "try{{window.__lurtGm.api({});\n{}\n}}catch(e){{console.error('[lurt script {}]',e)}}\n",
+            "try{{window.__lurtGm.api({});\n{}\n{}\n}}catch(e){{console.error('[lurt script {}]',e)}}\n",
             json!(sc.id),
+            libs,
             sc.code,
             sc.id
         ));
     }
     js.push_str("})();");
     js
+}
+
+/// What an install prompt shows about a script file: its block, not its code.
+pub fn meta(id: &str, src: &str) -> Value {
+    let sc = parse(id, src);
+    json!({
+        "id": sc.id,
+        "name": sc.name,
+        "version": sc.version,
+        "desc": sc.desc,
+        "runAt": sc.run_at,
+        "matches": sc.matches,
+        "excludes": sc.excludes,
+        "requires": sc.requires,
+        "resources": sc.resources.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>(),
+        "bytes": sc.code.len(),
+    })
 }
 
 /// What Settings lists: one row per script, with whether it is on.

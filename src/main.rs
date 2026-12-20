@@ -64,6 +64,8 @@ pub enum Ev {
     Audio(u32, bool),
     /// (opener tab, url): a page opened a link in a new tab.
     NewTab(u32, String),
+    /// A .user.js the page tried to open or download: (tab, url).
+    ScriptFound(u32, String),
     /// A page was zoomed: (tab, percent).
     Zoom(u32, u32),
     /// Load this URL in the tab instead: a cleaned link, or an HTTPS upgrade or its fallback.
@@ -99,6 +101,10 @@ pub enum Ev {
     Translated(u32, u64, Value),
     /// Run this JavaScript in a tab's page (a user script's request came back).
     Run(u32, String),
+    /// A fetched .user.js, ready to install: (tab, url, source).
+    ScriptReady(u32, String, String),
+    /// That .user.js could not be fetched.
+    ScriptFailed(String),
     /// Lurt was launched again: the address to open here, or "" to just come forward.
     External(String),
 }
@@ -200,6 +206,8 @@ struct App {
     pdf_saves: Vec<(u32, u32)>,
     /// Progress updates to the UI are batched until then.
     dl_push_at: Option<Instant>,
+    /// A .user.js we fetched and are asking about: (url, source, what to show).
+    pending_script: Option<(String, String, Value)>,
 }
 
 /// `LURT_BENCH=1` prints startup timings to stderr, never shows the window,
@@ -323,6 +331,7 @@ fn main() {
         closed: Vec::new(),
         pruned_at: None,
         translating: 0,
+        pending_script: None,
         started: Instant::now(),
         quit: false,
         exit_clear: None,
@@ -332,6 +341,13 @@ fn main() {
         dl_push_at: None,
         seed: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(7, |d| d.subsec_nanos() ^ d.as_secs() as u32),
     };
+    // Libraries user scripts need are fetched in the background, never on a page's time.
+    {
+        let dir = app.scripts_dir();
+        if app.settings.scripts {
+            std::thread::spawn(move || userscripts::prefetch(&dir));
+        }
+    }
     app.restore_session();
 
     let mut next_tick = Instant::now() + Duration::from_secs(1);
@@ -765,6 +781,7 @@ impl App {
             "modsDir": self.store.mods_dir().to_string_lossy(),
             "scriptsDir": self.scripts_dir().to_string_lossy(),
             "scripts": userscripts::listing(&self.scripts_dir(), &self.settings.scripts_off),
+            "menus": self.tab(self.w.active).map(|t| t.menus.clone()).unwrap_or_default(),
         }));
     }
 
@@ -1556,6 +1573,49 @@ impl App {
         self.run_extensions(id);
     }
 
+    /// A page tried to open or download a `.user.js`. Fetch it and ask before installing.
+    fn script_found(&mut self, tab: u32, url: String) {
+        if !self.settings.scripts {
+            self.toast("User scripts are off, so that script was not installed");
+            return;
+        }
+        let p = self.proxy.clone();
+        let u = url.clone();
+        std::thread::spawn(move || {
+            let a: ureq::Agent = ureq::Agent::config_builder()
+                .timeout_global(Some(std::time::Duration::from_secs(25)))
+                .build()
+                .into();
+            let text = a
+                .get(&u)
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0")
+                .call()
+                .ok()
+                .and_then(|mut r| r.body_mut().with_config().limit(4 * 1024 * 1024).read_to_string().ok());
+            if let Some(src) = text {
+                let _ = p.send_event(Ev::ScriptReady(tab, u, src));
+            } else {
+                let _ = p.send_event(Ev::ScriptFailed(u));
+            }
+        });
+    }
+
+    /// The fetched script, ready to be shown in the install prompt.
+    fn script_ready(&mut self, _tab: u32, url: String, src: String) {
+        let stem = url
+            .rsplit('/')
+            .next()
+            .unwrap_or("script")
+            .split(['?', '#'])
+            .next()
+            .unwrap_or("script")
+            .to_string();
+        let stem = stem.trim_end_matches(".user.js");
+        let meta = userscripts::meta(if stem.is_empty() { "script" } else { stem }, &src);
+        self.pending_script = Some((url, src, meta.clone()));
+        self.send(json!({ "t": "installAsk", "meta": meta }));
+    }
+
     /// What a user script asked for over the page bridge.
     fn on_script(&mut self, id: u32, m: &Value) {
         let str_of = |k: &str| m[k].as_str().map(|v| v.to_string()).filter(|v| v.len() <= 2048);
@@ -1566,10 +1626,34 @@ impl App {
                     return;
                 }
                 userscripts::set_value(&self.scripts_dir(), &script, &k, m["v"].clone());
+                // Tell the other tabs, the way Tampermonkey does.
+                let js = format!(
+                    "window.__lurtGm&&window.__lurtGm.changed({}, {}, {}, {})",
+                    json!(script),
+                    json!(k),
+                    m["old"].clone(),
+                    m["v"].clone()
+                );
+                for t in &self.w.tabs {
+                    if t.id != id {
+                        if let Some(v) = &t.view {
+                            let _ = v.evaluate_script(&js);
+                        }
+                    }
+                }
             }
             "gmDel" => {
                 let (Some(script), Some(k)) = (str_of("script"), str_of("k")) else { return };
                 userscripts::del_value(&self.scripts_dir(), &script, &k);
+            }
+            "gmMenu" => {
+                let (Some(script), Some(cmd)) = (str_of("script"), str_of("cmd")) else { return };
+                let name = str_of("name").unwrap_or_else(|| cmd.clone());
+                if let Some(t) = self.tab_mut(id) {
+                    t.menus.retain(|(a, b, _)| !(a == &script && b == &cmd));
+                    t.menus.push((script, cmd, name));
+                }
+                self.send_settings();
             }
             "gmOpen" => {
                 if let Some(u) = str_of("url").filter(|u| u.starts_with("http://") || u.starts_with("https://")) {
@@ -1780,6 +1864,9 @@ impl App {
                 }
             }
             Ev::Page(id, raw) => self.on_page(id, &raw),
+            Ev::ScriptFound(id, url) => self.script_found(id, url),
+            Ev::ScriptReady(id, url, src) => self.script_ready(id, url, src),
+            Ev::ScriptFailed(url) => self.toast(&format!("Couldn't fetch {url}")),
             Ev::Run(id, js) => {
                 if let Some(v) = self.tab(id).and_then(|t| t.view.as_ref()) {
                     let _ = v.evaluate_script(&js);
@@ -2563,10 +2650,42 @@ impl App {
                 self.toast("Updating filter lists...");
                 blocker::load(self.store.dir.clone(), true, self.settings.filter_lists.clone(), self.proxy.clone());
             }
+            "installNow" => {
+                let Some((_url, src, meta)) = self.pending_script.take() else { return };
+                let name = meta["name"].as_str().unwrap_or("script").to_string();
+                match userscripts::install(&self.scripts_dir(), &name, &src) {
+                    Ok(file) => {
+                        let dir = self.scripts_dir();
+                        std::thread::spawn(move || userscripts::prefetch(&dir));
+                        if let Some(v) = self.active_view() {
+                            let _ = v.reload();
+                        }
+                        self.run_scripts_everywhere();
+                        self.send_settings();
+                        self.toast(&format!("Installed {}", file.trim_end_matches(".user.js")));
+                    }
+                    Err(e) => self.toast(&e),
+                }
+            }
+            "installCancel" => {
+                self.pending_script = None;
+            }
+            "scriptMenu" => {
+                let (script, cmd) = (s("script"), s("cmd"));
+                if script.is_empty() || cmd.is_empty() {
+                    return;
+                }
+                let js = format!("window.__lurtGm&&window.__lurtGm.menu({}, {})", json!(script), json!(cmd));
+                if let Some(v) = self.active_view() {
+                    let _ = v.evaluate_script(&js);
+                }
+            }
             "openScripts" => {
                 self.open_folder(&self.scripts_dir());
             }
             "reloadScripts" => {
+                let dir = self.scripts_dir();
+                std::thread::spawn(move || userscripts::prefetch(&dir));
                 self.run_scripts_everywhere();
                 self.send_settings();
                 self.toast("Scripts reloaded");
@@ -2732,6 +2851,7 @@ impl Ev {
     fn tab(&self) -> Option<u32> {
         match *self {
             Ev::Page(id, _)
+            | Ev::ScriptFound(id, _)
             | Ev::Run(id, _)
             | Ev::Title(id, _)
             | Ev::Load(id, ..)

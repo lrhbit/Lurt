@@ -67,7 +67,7 @@ const WIN = {
 // ---- state -----------------------------------------------------------------
 const S = {
   tabs: [], active: 0, back: false, fwd: false, star: false, allowed: false, max: false, fs: false,
-  settings: null, backdrop: 'blur', shieldReady: false, modsDir: '', scriptsDir: '', scripts: [],
+  settings: null, backdrop: 'blur', shieldReady: false, modsDir: '', scriptsDir: '', scripts: [], menus: [], install: null,
   overlay: false, panel: null, lastPanel: 'bookmarks', rows: [], sel: 0, blank: true,
 };
 const cur = () => S.tabs.find((t) => t.id === S.active);
@@ -108,11 +108,17 @@ const H = {
   },
   settings(m) {
     S.settings = m.s; S.backdrop = m.backdrop; S.shieldReady = m.shield; S.modsDir = m.modsDir;
-    S.scriptsDir = m.scriptsDir || S.scriptsDir; S.scripts = m.scripts || S.scripts;
+    S.scriptsDir = m.scriptsDir || S.scriptsDir; S.scripts = m.scripts || S.scripts; S.menus = m.menus || S.menus;
     applyLook();
     renderExt();
     if (!document.activeElement?.closest('#settings, #side')) renderSettings();
     renderTiles();
+  },
+  installAsk(m) {
+    S.install = m.meta || null;
+    if (S.overlay) closeOverlay();
+    renderInstall();
+    openOverlay('install-open');
   },
   list(m) {
     if (m.kind === 'top') { S.top = m.items; renderTiles(); }
@@ -1622,6 +1628,32 @@ function runAction(btn) {
   send({ t: btn.dataset.act });
 }
 
+// ---- installing a user script ----------------------------------------------
+// A page tried to open or download a .user.js: Lurt fetched it, and this is the ask.
+function renderInstall() {
+  const m = S.install; const body = $('#in-body');
+  if (!body) return;
+  if (!m) { body.innerHTML = ''; return; }
+  const matches = (m.matches || []).length
+    ? m.matches.map((x) => `<code>${esc(x)}</code>`).join('')
+    : `<code>${esc('No @match line: it would run nowhere')}</code>`;
+  const needs = (m.requires || []).length
+    ? `<div class="meta">${m.requires.length} librar${m.requires.length === 1 ? 'y' : 'ies'} to download once, then keep</div>` : '';
+  body.innerHTML = `<div class="name">${esc(m.name)}${m.version ? `<small>v${esc(m.version)}</small>` : ''}</div>` +
+    (m.desc ? `<div class="desc">${esc(m.desc)}</div>` : '') +
+    `<div class="meta">Runs on</div><div class="matches">${matches}</div>` + needs +
+    `<div class="warn">A user script can read and change every matching page, and can ask Lurt to fetch sites for it. ` +
+    `Only install scripts you trust.</div>`;
+}
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.overlay === 'install-open') { e.preventDefault(); S.install = null; closeOverlay(); send({ t: 'installCancel' }); } });
+$('#install').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-in]'); if (!b) return;
+  const ok = b.dataset.in === 'ok';
+  S.install = null;
+  closeOverlay();
+  send({ t: ok ? 'installNow' : 'installCancel' });
+});
+
 // ---- settings --------------------------------------------------------------
 // A centered window over a blurred view of the browser, with a section list on the left.
 const ACCENTS = ['#8ab4ff', '#a78bfa', '#f472b6', '#fb7185', '#fb923c', '#facc15', '#4ade80', '#2dd4bf', '#e2e8f0'];
@@ -2108,9 +2140,15 @@ function field(it, s) {
       if (!s.scripts) return `<div class="hint">User scripts are off.</div>` + btns;
       const list = S.scripts || [];
       if (!list.length) return `<div class="hint">No scripts yet. Add a .user.js file, or drop one into the scripts folder.</div>` + btns;
-      return list.map((x) => `<div class="set"><div class="lbl"><b>${esc(x.name)}${x.version ? ` <small>v${esc(x.version)}</small>` : ''}</b>` +
-        `<small>${esc(x.desc || (x.matches[0] || 'No @match, so it runs nowhere'))}</small></div>` +
-        `<span class="switch"><input type="checkbox" data-script="${esc(x.id)}" ${x.on ? 'checked' : ''} aria-label="${esc(x.name)}"><i></i></span></div>`).join('') + btns;
+      return list.map((x) => {
+        const mine = (S.menus || []).filter(([sid]) => sid === x.id);
+        const commands = mine.length
+          ? `<div class="btns">${mine.map(([, cmd, name]) => `<button class="btn sm" data-menu="${esc(x.id)}\u0000${esc(cmd)}">${esc(name)}</button>`).join('')}</div>`
+          : '';
+        return `<div class="set"><div class="lbl"><b>${esc(x.name)}${x.version ? ` <small>v${esc(x.version)}</small>` : ''}</b>` +
+          `<small>${esc(x.desc || (x.matches[0] || 'No @match, so it runs nowhere'))}</small>${commands}</div>` +
+          `<span class="switch"><input type="checkbox" data-script="${esc(x.id)}" ${x.on ? 'checked' : ''} aria-label="${esc(x.name)}"><i></i></span></div>`;
+      }).join('') + btns;
     }
     case 'fileAssoc': {
       const d = S.fileAssoc;
@@ -2220,6 +2258,12 @@ function bindSettings(el, active, ownActions) {
       seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === segBtn));
       movePill(seg);
       setSetting(seg.dataset.k, segBtn.dataset.v, { rerender: seg.dataset.k === 'backdrop' });
+      return;
+    }
+    const menu = q('[data-menu]');
+    if (menu) {
+      const [script, cmd] = menu.dataset.menu.split('\u0000');
+      send({ t: 'scriptMenu', script, cmd });
       return;
     }
     const tab = q('[data-dltab]');
@@ -2901,6 +2945,12 @@ const ZH = {
   'Scripts folder': '脚本目录',
   'Run again': '重新运行',
   'User scripts are off.': '用户脚本已关闭。',
+  'Install this script?': '要安装这个脚本吗？',
+  'Install': '安装',
+  'Cancel': '取消',
+  'Runs on': '运行于',
+  'No @match line: it would run nowhere': '没有 @match，不会在任何页面运行',
+  'A user script can read and change every matching page, and can ask Lurt to fetch sites for it. Only install scripts you trust.': '用户脚本能读写它匹配到的每个页面，还能让 Lurt 替它请求网站。只安装你信得过的脚本。',
   'No scripts yet. Add a .user.js file, or drop one into the scripts folder.': '还没有脚本。添加一个 .user.js 文件，或者把它放进脚本目录。',
   'No @match, so it runs nowhere': '没有 @match，不会在任何页面运行',
   'Scripts reloaded': '脚本已重新加载',

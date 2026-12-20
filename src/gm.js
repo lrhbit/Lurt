@@ -8,7 +8,10 @@
     } catch (e) {}
   };
   const values = __VALUES__;
+  const res = __RES__;
   const waiting = {};
+  const menus = {};
+  const listeners = {};
   window.__lurtGm = {
     // An answer from Lurt to GM_xmlhttpRequest.
     reply(rid, res) {
@@ -21,9 +24,40 @@
         console.error(e);
       }
     },
+    // A menu command was picked in Settings.
+    menu(script, cmd) {
+      const fn = menus[script] && menus[script][cmd];
+      if (fn) {
+        try {
+          fn();
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    },
+    // The value changed in another tab, or in Settings.
+    changed(script, k, oldV, newV) {
+      for (const fn of listeners[script + '\u0000' + k] || []) {
+        try {
+          fn(k, oldV, newV, true);
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    },
     api(id) {
       const vals = values[id] || (values[id] = {});
+      const mine = res[id] || {};
       const copy = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+      const fire = (script, k, oldV, newV, remote) => {
+        for (const fn of listeners[script + '\u0000' + k] || []) {
+          try {
+            fn(k, oldV, newV, remote);
+          } catch (e) {
+            console.error(e);
+          }
+        }
+      };
       const g = {
         GM_info: {
           script: { name: id, version: '', description: '', matches: [] },
@@ -42,8 +76,10 @@
         },
         GM_setValue(k, v) {
           k = String(k);
+          const old = vals[k];
           vals[k] = copy(v);
-          post({ t: 'gmSet', script: id, k, v: vals[k] });
+          post({ t: 'gmSet', script: id, k, v: vals[k], old: old === undefined ? null : old });
+          fire(id, k, old, vals[k], false);
         },
         GM_deleteValue(k) {
           k = String(k);
@@ -52,6 +88,33 @@
         },
         GM_listValues() {
           return Object.keys(vals);
+        },
+        GM_registerMenuCommand(name, fn, cmd) {
+          const key = String(cmd || name);
+          (menus[id] || (menus[id] = {}))[key] = fn;
+          post({ t: 'gmMenu', script: id, cmd: key, name: String(name) });
+        },
+        GM_unregisterMenuCommand(cmd) {
+          if (menus[id]) delete menus[id][String(cmd)];
+        },
+        GM_addValueChangeListener(key, fn) {
+          key = String(key);
+          const name = id + '\u0000' + key;
+          (listeners[name] || (listeners[name] = [])).push(fn);
+          return listeners[name].length;
+        },
+        GM_removeValueChangeListener(n) {
+          for (const name of Object.keys(listeners)) {
+            if (listeners[name].length >= n) listeners[name][n - 1] = () => {};
+          }
+        },
+        GM_getResourceText(name) {
+          return Object.prototype.hasOwnProperty.call(mine, name) ? String(mine[name]) : undefined;
+        },
+        GM_getResourceURL(name) {
+          if (!Object.prototype.hasOwnProperty.call(mine, name)) return undefined;
+          const blob = new Blob([mine[name]], { type: 'text/plain' });
+          return URL.createObjectURL(blob);
         },
         GM_log(...a) {
           console.log('[lurt script]', ...a);

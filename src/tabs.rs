@@ -64,6 +64,8 @@ pub struct Tab {
     /// What the translator is doing here: "" (nothing yet), "idle", "busy", "done",
     /// "failed" or "same" (the page is already in your language).
     pub translation: &'static str,
+    /// User-script menu commands registered on the current page.
+    pub menus: Vec<(String, String, String)>,
 }
 
 impl Tab {
@@ -91,6 +93,7 @@ impl Tab {
             unsaved: false,
             warned: None,
             translation: "",
+            menus: Vec::new(),
         }
     }
 }
@@ -476,12 +479,18 @@ unsafe fn hook(
                         let _ = h.SetHeader(w!("DNT"), w!("1"));
                     }
                 }
-                if !pv.strip && !pv.https {
-                    return Ok(());
-                }
                 let mut s = PWSTR::null();
                 args.Uri(&mut s)?;
                 let uri = take_pwstr(s);
+                // A .user.js link is an install, not a page: take it and ask first.
+                if crate::userscripts::looks_like_script(&uri) {
+                    args.SetCancel(true)?;
+                    let _ = p.send_event(Ev::ScriptFound(id, uri));
+                    return Ok(());
+                }
+                if !pv.strip && !pv.https {
+                    return Ok(());
+                }
                 // Server redirects aren't upgraded: a site sending you back to HTTP would loop.
                 let mut redirected = BOOL(0);
                 args.IsRedirected(&mut redirected)?;
@@ -585,6 +594,12 @@ unsafe fn hook(
                     // Your download settings: blocked types, another folder, "Save as".
                     let prefs = sh.downloads.borrow().clone();
                     let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    // A script the site sent as a download: install it instead of saving it.
+                    if crate::userscripts::looks_like_script(&url) || crate::userscripts::looks_like_script(&name) {
+                        args.SetCancel(true)?;
+                        let _ = p.send_event(Ev::ScriptFound(id, url));
+                        return Ok(());
+                    }
                     let action = prefs.action(&name).to_string();
                     if action == "block" {
                         args.SetCancel(true)?;
