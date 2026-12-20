@@ -1645,6 +1645,25 @@ function runAction(btn) {
   send({ t: btn.dataset.act });
 }
 
+// ---- deleting a user script ------------------------------------------------
+function askDelete(id) {
+  const sc = (S.scripts || []).find((x) => x.id === id);
+  S.del = { id, name: (sc && sc.name) || id };
+  $('#del-body').innerHTML = `<div class="name">${esc(S.del.name)}</div><div class="file">${esc(id)}.user.js</div>` +
+    `<div class="meta">The file goes from the scripts folder for good. Libraries it downloaded stay, in case another script wants them.</div>`;
+  if (S.overlay) closeOverlay();
+  openOverlay('del-open');
+}
+$('#del').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-d]'); if (!b) return;
+  const yes = b.dataset.d === 'yes';
+  const id = S.del && S.del.id;
+  S.del = null;
+  closeOverlay();
+  if (yes && id) send({ t: 'scriptDelete', id });
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.overlay === 'del-open') { e.preventDefault(); S.del = null; closeOverlay(); } });
+
 // ---- editing a user script -------------------------------------------------
 const SRC_TA = () => $('#src-text');
 function srcSave() {
@@ -1903,6 +1922,7 @@ $('#set-tabs').addEventListener('click', (e) => {
 $('#set-close').innerHTML = icon('x');
 $('#in-close').innerHTML = icon('x');
 $('#src-close').innerHTML = icon('x');
+$('#del-close').innerHTML = icon('x');
 $('#set-close').onclick = () => closeSettings();
 function backdropHint() {
   const want = S.settings.backdrop;
@@ -2323,13 +2343,7 @@ function bindSettings(el, active, ownActions) {
     const edit = q('[data-edit]');
     if (edit) { send({ t: 'scriptOpen', id: edit.dataset.edit }); return; }
     const sdel = q('[data-del]');
-    if (sdel) {
-      if (sdel.dataset.armed) { send({ t: 'scriptDelete', id: sdel.dataset.del }); return; }
-      // One click arms it, the next one within three seconds really deletes it.
-      sdel.dataset.armed = '1'; sdel.classList.add('armed');
-      setTimeout(() => { delete sdel.dataset.armed; sdel.classList.remove('armed'); }, 3000);
-      return;
-    }
+    if (sdel) { askDelete(sdel.dataset.del); return; }
     const tab = q('[data-dltab]');
     if (tab) { S.dlTab = tab.dataset.dltab; renderSettings(true); return; }
     if (q('[data-dir-reset]')) { setSetting('download_dir', '', { rerender: true }); send({ t: 'downloads' }); return; }
@@ -3016,6 +3030,8 @@ const ZH = {
   'Add a script': '添加脚本',
   'Edit': '编辑',
   'Delete': '删除',
+  'Delete this script?': '要删除这个脚本吗？',
+  'The file goes from the scripts folder for good. Libraries it downloaded stay, in case another script wants them.': '文件会从脚本目录里彻底删除。它下载过的库会留着，万一别的脚本还要用。',
   'A new script, saved to the scripts folder.': '新建的脚本，已存进脚本目录。',
   'Unsaved changes': '有未保存的改动',
   'Saved.': '已保存。',

@@ -4,6 +4,10 @@ All notable changes to Lurt are listed here, newest first.
 
 ## [1.5.2] - 2026-12-20
 
+### Changed
+
+- Deleting a script asks first, in a small window that names it and says where it goes, instead of the arm-the-button-and-click-again trick.
+
 ### Fixed
 
 - **Editing a `document-start` script works now, for real.** Such a script used to be baked into the script the view is born with, which cannot be changed afterwards, so only a restart of the browser ever picked up an edit; rebuilding the page did not help, and rebuilding the view (1.5.1) left the tab blank. It is now registered as its own script through WebView2 (`AddScriptToExecuteOnDocumentCreated`), which can be taken out and replaced on a live view: the page is simply reloaded and runs the new code. Turning user scripts off, or "Run again", replaces it too.

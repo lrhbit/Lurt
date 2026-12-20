@@ -369,8 +369,13 @@ pub fn add_preload(view: &WebView, js: &str) -> Option<String> {
         return None;
     }
     let wv = view.webview().cast::<ICoreWebView2>().ok()?;
-    let mut id = PWSTR::null();
-    unsafe { wv.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(js), None, &mut id).ok()? }
+    let id = unsafe {
+        wv.AddScriptToExecuteOnDocumentCreated(
+            &HSTRING::from(js),
+            None::<&ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>,
+        )
+        .ok()?
+    };
     Some(take_pwstr(id))
 }
 

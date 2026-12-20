@@ -107,6 +107,11 @@
     <div class="body"><textarea id="src-text" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="Script source"></textarea></div>
     <footer><span id="src-hint" class="hint"></span></footer>
   </div>
+  <div id="del" class="glass" role="dialog" aria-label="Delete script">
+    <header><h2>Delete this script?</h2><button id="del-close" class="icon sm" data-d="cancel" title="Close (Esc)"></button></header>
+    <div class="body" id="del-body"></div>
+    <footer class="btns"><button class="btn" data-d="cancel">Cancel</button><button class="btn danger" data-d="yes">Delete</button></footer>
+  </div>
   <div id="tile-dlg" class="glass" role="dialog"></div>
   <div id="ctx" class="glass" role="menu"></div>
 
