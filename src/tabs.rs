@@ -5,7 +5,7 @@ use std::{cell::RefCell, rc::Rc, time::Instant};
 
 use tao::{event_loop::EventLoopProxy, window::Window};
 use webview2_com::{
-    CapturePreviewCompletedHandler, ContainsFullScreenElementChangedEventHandler,
+    AddScriptToExecuteOnDocumentCreatedCompletedHandler, CapturePreviewCompletedHandler, ContainsFullScreenElementChangedEventHandler,
     BytesReceivedChangedEventHandler, ClearBrowsingDataCompletedHandler, DownloadStartingEventHandler,
     HistoryChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler, StateChangedEventHandler, Microsoft::Web::WebView2::Win32::*,
     NavigationCompletedEventHandler, NavigationStartingEventHandler, PermissionRequestedEventHandler,
@@ -287,7 +287,7 @@ pub fn create(
     window: &Window,
     proxy: &EventLoopProxy<Ev>,
     shield: &Rc<Shield>,
-) -> Option<(WebView, Option<String>)> {
+) -> Option<(WebView, Option<Preload>)> {
     let p = proxy.clone();
     let ipc = move |req: wry::http::Request<String>| {
         let _ = p.send_event(Ev::Page(id, req.into_body()));
@@ -375,9 +375,11 @@ pub fn add_preload(view: &WebView, js: &str) -> Option<Preload> {
     let slot: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     let taken = slot.clone();
     // The handle comes back through this callback, not from the call.
-    let handler = ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |res, id| {
+    let handler = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |res, id| {
         if res.is_ok() {
-            *taken.borrow_mut() = Some(take_pwstr(id));
+            // The id arrives as a wide string, not as the `PWSTR` the raw binding uses.
+            let wide = unsafe { id.as_wide() };
+            *taken.borrow_mut() = Some(String::from_utf16_lossy(wide));
         }
         Ok(())
     }));
