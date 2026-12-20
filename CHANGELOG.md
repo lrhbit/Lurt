@@ -11,7 +11,7 @@ All notable changes to Lurt are listed here, newest first.
 
 ### Removed
 
-- Leftovers from features that are gone: the styles of the old currency button and of the old icon-picker list in the favourite dialog, and two Windows API permissions the program never asked for.
+- Leftovers from features that are gone: the styles of the old currency button and of the old icon-picker list in the favourite dialog, and the Windows cryptography permission the program never asked for.
 
 ## [1.5.3] - 2026-12-20
 
