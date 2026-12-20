@@ -60,6 +60,11 @@ fn parse(id: &str, src: &str) -> Script {
         }
         let Some(rest) = l.strip_prefix("//") else { continue };
         let rest = rest.trim_start();
+        // `@noframes` stands alone on its line, so there is no value to split off.
+        if rest.trim_end_matches(';').trim_end() == "@noframes" {
+            sc.noframes = true;
+            continue;
+        }
         let Some((k, v)) = rest.split_once(char::is_whitespace) else { continue };
         let v = v.trim();
         if v.is_empty() {
@@ -80,8 +85,7 @@ fn parse(id: &str, src: &str) -> Script {
             "@exclude" | "@exclude-match" => sc.excludes.push(v.to_string()),
             "@run-at" => {
                 sc.run_at = match v {
-                    "noframes" | "noframes;" => sc.noframes = true,
-                "document-start" => "start",
+                    "document-start" => "start",
                     "document-idle" => "idle",
                     _ => "end",
                 }
