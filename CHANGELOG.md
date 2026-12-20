@@ -2,6 +2,14 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.5.1] - 2026-12-20
+
+### Fixed
+
+- **A changed `document-start` script really does take effect now.** Its code is handed to a page through the view's start-up script, which is fixed the moment the view is made: reloading the page kept feeding it the old set, which is why only a restart of the whole browser ever worked. The covered tabs are now built again instead, and saving a file that did not change reloads nothing.
+- The script window and the install prompt have their close button: the button was there but empty, so there was no way out by mouse.
+- Saving is checked: the old file is kept beside the new one as `.user.js.bak` (the scripts folder is in Settings), and a file that does not read back byte for byte is put back and refused, instead of leaving a script that parses and does nothing.
+
 ## [1.5.0] - 2026-12-20
 
 ### Added

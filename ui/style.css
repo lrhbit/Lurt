@@ -1066,6 +1066,7 @@ body.src-open #src { opacity: 1; pointer-events: auto; transform: none; }
 body.src-open #scrim { opacity: 1; pointer-events: auto; z-index: 32; }
 #src header { display: flex; align-items: center; gap: 9px; padding: 9px 10px 9px 15px; border-bottom: 1px solid var(--hair); }
 #src header h2 { font-size: 13px; font-weight: 600; }
+#src header .sp { flex: 1; }
 #src header .name { font: 11.5px "Cascadia Code", Consolas, monospace; color: var(--fg3); }
 #src .body { flex: 1; display: flex; min-height: 0; }
 #src-text {

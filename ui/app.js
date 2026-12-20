@@ -1901,6 +1901,8 @@ $('#set-tabs').addEventListener('click', (e) => {
   openSettings(b.dataset.sec);
 });
 $('#set-close').innerHTML = icon('x');
+$('#in-close').innerHTML = icon('x');
+$('#src-close').innerHTML = icon('x');
 $('#set-close').onclick = () => closeSettings();
 function backdropHint() {
   const want = S.settings.backdrop;

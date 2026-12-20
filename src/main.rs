@@ -1803,29 +1803,42 @@ impl App {
     }
 
     /// Run them again on every open page, after a script was switched or reloaded.
-    /// Reload the open tabs a newly installed script would run on, so a
-    /// `document-start` script starts without the user restarting anything.
-    fn reload_for(&self, sc: &userscripts::Script) -> usize {
+    /// Build a tab's page again from nothing. A `document-start` script goes in
+    /// through the view's start-up script, which is fixed when the view is made,
+    /// so a reload would keep handing the page the old set: only a new view can
+    /// carry a script that just changed.
+    fn restart(&mut self, id: u32) {
+        if let Some(t) = self.w.tabs.iter_mut().find(|t| t.id == id) {
+            if let Some(v) = &t.view {
+                let _ = v.set_visible(false);
+            }
+            t.view = None;
+            t.shown = false;
+            t.menus.clear();
+        }
+        self.wake(id);
+    }
+
+    /// Do any of that for the open tabs a script covers.
+    fn reload_for(&mut self, sc: &userscripts::Script) -> usize {
         if self.settings.scripts_off.iter().any(|o| o == &sc.id) {
             return 0;
         }
-        let mut n = 0;
-        for t in &self.w.tabs {
-            if t.editing {
-                continue;
-            }
-            if let Some(v) = &t.view {
-                if userscripts::runs(sc, &t.url) && v.reload().is_ok() {
-                    n += 1;
-                }
-            }
+        let ids: Vec<u32> = self
+            .w.tabs
+            .iter()
+            .filter(|t| !t.editing && t.view.is_some() && userscripts::runs(sc, &t.url))
+            .map(|t| t.id)
+            .collect();
+        for id in &ids {
+            self.restart(*id);
         }
-        n
+        ids.len()
     }
 
     /// Make a script that just changed take effect: later-running ones go into the
     /// open pages, and a `document-start` one needs those pages reloaded.
-    fn apply_script(&self, sc: &userscripts::Script) -> usize {
+    fn apply_script(&mut self, sc: &userscripts::Script) -> usize {
         let n = match sc.run_at.as_str() {
             "start" => self.reload_for(sc),
             _ => 0,
@@ -2719,13 +2732,15 @@ impl App {
             },
             "scriptSave" => {
                 let (id, src) = (s("id"), s("src"));
+                // Saving an untouched file should not throw the pages away.
+                let same = userscripts::source(&self.scripts_dir(), &id).is_ok_and(|old| old == src);
                 match userscripts::save(&self.scripts_dir(), &id, &src) {
                     Ok(sc) => {
                         let dir = self.scripts_dir();
                         std::thread::spawn(move || userscripts::prefetch(&dir));
-                        let n = self.apply_script(&sc);
+                        let n = if same { 0 } else { self.apply_script(&sc) };
                         self.send_settings();
-                        self.send(json!({ "t": "scriptSaved", "id": sc.id, "tabs": n }));
+                        self.send(json!({ "t": "scriptSaved", "id": sc.id, "tabs": n, "same": same }));
                         self.toast(&format!("Saved {}", sc.id));
                     }
                     Err(e) => self.toast(&e),

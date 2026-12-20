@@ -175,8 +175,20 @@ pub fn save(dir: &Path, id: &str, src: &str) -> Result<Script, String> {
     }
     let _ = fs::create_dir_all(dir);
     let p = dir.join(format!("{id}.user.js"));
+    // Keep the version that worked, then check the new one landed whole: a long
+    // file that arrives cut short would leave a script that parses and does nothing.
+    let bak = dir.join(format!("{id}.user.js.bak"));
+    if p.exists() {
+        let _ = fs::copy(&p, &bak);
+    }
     fs::write(&p, src).map_err(|e| format!("Couldn't save {id}: {e}"))?;
-    Ok(one(&id, src))
+    match fs::read_to_string(&p) {
+        Ok(back) if back == src => Ok(one(&id, src)),
+        _ => {
+            let _ = fs::copy(&bak, &p);
+            Err("The file would not read back as written, so nothing was saved".into())
+        }
+    }
 }
 
 /// A new, empty script, named so it does not land on an existing one.
