@@ -31,6 +31,10 @@ pub struct Tab {
     pub id: u32,
     /// `None` while the tab is a fresh start page or asleep.
     pub view: Option<WebView>,
+    /// Handle of the `document-start` script this view carries, if any.
+    pub start_id: Option<String>,
+    /// The text behind that handle, so a change can be noticed without reloading.
+    pub start_src: String,
     pub url: String,
     pub title: String,
     pub fav: String,
@@ -73,6 +77,8 @@ impl Tab {
         Self {
             id,
             view: None,
+            start_id: None,
+            start_src: String::new(),
             url,
             title,
             fav: String::new(),
@@ -108,6 +114,9 @@ pub struct ViewOpts<'a> {
     pub zoom: u32,
     /// The privacy script for every frame (see `privacy::page_script`).
     pub script: Option<String>,
+    /// User scripts that have to be in before the page is (`document-start`).
+    /// Kept apart from `script` so it can be swapped on a live view.
+    pub preload: &'a str,
     /// Open the PDF editor on `url` instead of loading it.
     pub edit: bool,
     /// The UI language, so the PDF editor's own page can speak it too.
@@ -278,7 +287,7 @@ pub fn create(
     window: &Window,
     proxy: &EventLoopProxy<Ev>,
     shield: &Rc<Shield>,
-) -> Option<WebView> {
+) -> Option<(WebView, Option<String>)> {
     let p = proxy.clone();
     let ipc = move |req: wry::http::Request<String>| {
         let _ = p.send_event(Ev::Page(id, req.into_body()));
@@ -345,8 +354,33 @@ pub fn create(
     } else {
         pdfedit::PAGE.to_string()
     };
+    // Before the first navigation, so the first page has it too.
+    let preload = add_preload(&view, opts.preload);
     let _ = view.load_url(if opts.edit { &editor } else { opts.url });
-    Some(view)
+    Some((view, preload))
+}
+
+/// Have a view run `js` in every document it loads from now on, and hand back the
+/// handle that takes it out again. The start-up scripts a view is built with are
+/// fixed for its lifetime, which is why user scripts that need `document-start`
+/// are registered this way instead: a changed script can then replace its own.
+pub fn add_preload(view: &WebView, js: &str) -> Option<String> {
+    if js.trim().is_empty() {
+        return None;
+    }
+    let wv = view.webview().cast::<ICoreWebView2>().ok()?;
+    let mut id = PWSTR::null();
+    unsafe { wv.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(js), None, &mut id).ok()? }
+    Some(take_pwstr(id))
+}
+
+/// Take out a script that `add_preload` put in.
+pub fn drop_preload(view: &WebView, id: &str) {
+    if id.is_empty() {
+        return;
+    }
+    let Ok(wv) = view.webview().cast::<ICoreWebView2>() else { return };
+    let _ = unsafe { wv.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(id)) };
 }
 
 unsafe fn hook(

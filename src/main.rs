@@ -953,24 +953,27 @@ impl App {
         let s = &self.settings;
         let edit = self.w.tabs[idx].editing;
         // The editor is Lurt's own page: nothing to hide from it.
-        let script = (!edit).then(|| {
-            let mut js = privacy::page_script(s.gpc, s.fingerprint, self.seed).unwrap_or_default();
-            // User scripts that ask for document-start have to be in before the page is.
-            if s.scripts && !private {
-                js.push_str(&userscripts::injection(&self.store.mods_dir().join("scripts"), &s.scripts_off, &url, "start"));
-            }
-            js
-        });
+        let script = (!edit).then(|| privacy::page_script(s.gpc, s.fingerprint, self.seed).unwrap_or_default());
+        // User scripts that ask for document-start go in through a script of their own,
+        // so that a changed one can replace it later (see `tabs::add_preload`).
+        let start_src = if s.scripts && !private && !edit {
+            userscripts::injection(&self.store.mods_dir().join("scripts"), &s.scripts_off, &url, "start")
+        } else {
+            String::new()
+        };
         let view = tabs::create(
             id,
-            ViewOpts { url: &url, bounds: vp, visible: false, theme, private, zoom: s.page_zoom, script, edit, ui_lang: &s.language },
+            ViewOpts {
+                url: &url, bounds: vp, visible: false, theme, private, zoom: s.page_zoom, script, edit,
+                preload: &start_src, ui_lang: &s.language,
+            },
             &mut self.ctx,
             &self.w.window,
             &self.proxy,
             &self.shield,
         );
         mark("page view created");
-        if let Some(v) = &view {
+        if let Some((v, _)) = &view {
             if private {
                 // A private tab has its own profile: nothing saved, same tracking prevention.
                 tabs::set_autofill(v, false, false);
@@ -979,8 +982,14 @@ impl App {
                 tabs::set_autofill(v, self.settings.save_passwords, self.settings.autofill);
             }
         }
+        let (view, start_id) = match view {
+            Some((v, p)) => (Some(v), p),
+            None => (None, None),
+        };
         let t = &mut self.w.tabs[idx];
         t.view = view;
+        t.start_id = start_id;
+        t.start_src = start_src;
         t.loading = t.view.is_some();
         t.blocked = 0;
         t.blocked_log.clear();
@@ -1460,6 +1469,7 @@ impl App {
         }
         self.update_extensions(old);
         if old.scripts != self.settings.scripts || old.scripts_off != self.settings.scripts_off {
+            self.refresh_start();
             self.run_scripts_everywhere();
         }
     }
@@ -1803,46 +1813,40 @@ impl App {
     }
 
     /// Run them again on every open page, after a script was switched or reloaded.
-    /// Build a tab's page again from nothing. A `document-start` script goes in
-    /// through the view's start-up script, which is fixed when the view is made,
-    /// so a reload would keep handing the page the old set: only a new view can
-    /// carry a script that just changed.
-    fn restart(&mut self, id: u32) {
-        if let Some(t) = self.w.tabs.iter_mut().find(|t| t.id == id) {
-            if let Some(v) = &t.view {
-                let _ = v.set_visible(false);
+    /// Every page whose `document-start` script is no longer what the folder says
+    /// gets the new one and is reloaded. The view itself stays: only its start-up
+    /// script and the page are replaced, so nothing is left half torn down.
+    fn refresh_start(&mut self) -> usize {
+        let dir = self.scripts_dir();
+        let off = self.settings.scripts_off.clone();
+        let on = self.settings.scripts;
+        let mut n = 0;
+        for t in &mut self.w.tabs {
+            if t.private || t.editing {
+                continue;
             }
-            t.view = None;
-            t.shown = false;
-            t.menus.clear();
+            let Some(view) = &t.view else { continue };
+            let url = view.url().unwrap_or_else(|_| t.url.clone());
+            let want = if on { userscripts::injection(&dir, &off, &url, "start") } else { String::new() };
+            if want == t.start_src {
+                continue;
+            }
+            if let Some(old) = t.start_id.take() {
+                tabs::drop_preload(view, &old);
+            }
+            t.start_id = tabs::add_preload(view, &want);
+            t.start_src = want;
+            if view.reload().is_ok() {
+                n += 1;
+            }
         }
-        self.wake(id);
-    }
-
-    /// Do any of that for the open tabs a script covers.
-    fn reload_for(&mut self, sc: &userscripts::Script) -> usize {
-        if self.settings.scripts_off.iter().any(|o| o == &sc.id) {
-            return 0;
-        }
-        let ids: Vec<u32> = self
-            .w.tabs
-            .iter()
-            .filter(|t| !t.editing && t.view.is_some() && userscripts::runs(sc, &t.url))
-            .map(|t| t.id)
-            .collect();
-        for id in &ids {
-            self.restart(*id);
-        }
-        ids.len()
+        n
     }
 
     /// Make a script that just changed take effect: later-running ones go into the
     /// open pages, and a `document-start` one needs those pages reloaded.
     fn apply_script(&mut self, sc: &userscripts::Script) -> usize {
-        let n = match sc.run_at.as_str() {
-            "start" => self.reload_for(sc),
-            _ => 0,
-        };
+        let n = if sc.run_at == "start" { self.refresh_start() } else { 0 };
         self.run_scripts_everywhere();
         n
     }
@@ -2777,6 +2781,11 @@ impl App {
             "reloadScripts" => {
                 let dir = self.scripts_dir();
                 std::thread::spawn(move || userscripts::prefetch(&dir));
+                // A forced run takes the start-up script in again as well.
+                for t in &mut self.w.tabs {
+                    t.start_src.clear();
+                }
+                self.refresh_start();
                 self.run_scripts_everywhere();
                 self.send_settings();
                 self.toast("Scripts reloaded");
