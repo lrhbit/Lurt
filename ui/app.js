@@ -67,7 +67,7 @@ const WIN = {
 // ---- state -----------------------------------------------------------------
 const S = {
   tabs: [], active: 0, back: false, fwd: false, star: false, allowed: false, max: false, fs: false,
-  settings: null, backdrop: 'blur', shieldReady: false, modsDir: '',
+  settings: null, backdrop: 'blur', shieldReady: false, modsDir: '', scriptsDir: '', scripts: [],
   overlay: false, panel: null, lastPanel: 'bookmarks', rows: [], sel: 0, blank: true,
 };
 const cur = () => S.tabs.find((t) => t.id === S.active);
@@ -108,6 +108,7 @@ const H = {
   },
   settings(m) {
     S.settings = m.s; S.backdrop = m.backdrop; S.shieldReady = m.shield; S.modsDir = m.modsDir;
+    S.scriptsDir = m.scriptsDir || S.scriptsDir; S.scripts = m.scripts || S.scripts;
     applyLook();
     renderExt();
     if (!document.activeElement?.closest('#settings, #side')) renderSettings();
@@ -1753,6 +1754,10 @@ const SECTIONS = [
       { k: 'translate_to', label: 'Translate into', type: 'select', opts: LANGS, kw: 'language' },
       { k: 'translate_auto', label: 'Translate automatically', desc: 'Sends the text of every page in another language to Yandex without asking, including pages you are signed in to. Private tabs always ask', type: 'toggle', kw: 'auto translate' },
     ]],
+    ['User scripts', [
+      { k: 'scripts', label: 'Run user scripts', desc: 'Tampermonkey-style .user.js files from the scripts folder, on the sites their @match lines name. Reloads open tabs', type: 'toggle', kw: 'userscript tampermonkey greasemonkey script extension' },
+      { type: 'scripts', label: 'Installed scripts', kw: 'script list installed' },
+    ]],
   ] },
   { id: 'downloads', icon: 'download', title: 'Downloads', groups: [
     ['Where downloads go', [
@@ -2096,6 +2101,17 @@ function field(it, s) {
       return `<div class="set"><div class="lbl"><b>Delete all browser data</b><small>History, bookmarks, passwords, cookies and sign-ins, settings and open tabs. ` +
         `Lurt goes back to how it was on first launch.</small></div>` +
         `<button class="btn danger" data-wipe>${icon('trash')}Delete everything</button></div>`;
+    case 'scripts': {
+      const btns = `<div class="btns"><button class="btn" data-act="addScript">${icon('plus')}Add a script</button>` +
+        `<button class="btn" data-act="openScripts">${icon('folder')}Scripts folder</button>` +
+        `<button class="btn" data-act="reloadScripts">${icon('refresh')}Run again</button></div>`;
+      if (!s.scripts) return `<div class="hint">User scripts are off.</div>` + btns;
+      const list = S.scripts || [];
+      if (!list.length) return `<div class="hint">No scripts yet. Add a .user.js file, or drop one into the scripts folder.</div>` + btns;
+      return list.map((x) => `<div class="set"><div class="lbl"><b>${esc(x.name)}${x.version ? ` <small>v${esc(x.version)}</small>` : ''}</b>` +
+        `<small>${esc(x.desc || (x.matches[0] || 'No @match, so it runs nowhere'))}</small></div>` +
+        `<span class="switch"><input type="checkbox" data-script="${esc(x.id)}" ${x.on ? 'checked' : ''} aria-label="${esc(x.name)}"><i></i></span></div>`).join('') + btns;
+    }
     case 'fileAssoc': {
       const d = S.fileAssoc;
       if (!d) return `<div class="hint">Checking...</div>`;
@@ -2151,6 +2167,13 @@ function bindSettings(el, active, ownActions) {
       const rules = structuredClone(S.settings.download_rules || []);
       rules[+e.target.dataset.rule].action = e.target.value;
       setSetting('download_rules', rules, { rerender: true });
+      return;
+    }
+    if (e.target.dataset.script !== undefined) {
+      const id = e.target.dataset.script;
+      const off = (S.settings.scripts_off || []).filter((x) => x !== id);
+      if (!e.target.checked) off.push(id);
+      setSetting('scripts_off', off, { rerender: true });
       return;
     }
     if (e.target.dataset.list) {
@@ -2870,6 +2893,18 @@ const ZH = {
   'Hidden': '隐藏',
   'Same as above': '同上',
   'Same as the interface': '与界面一致',
+  'User scripts': '用户脚本',
+  'Run user scripts': '运行用户脚本',
+  'Tampermonkey-style .user.js files from the scripts folder, on the sites their @match lines name. Reloads open tabs': '脚本目录里的 .user.js 文件（油猴那种），在 @match 指定的网站上运行。会重新加载已打开的标签页',
+  'Installed scripts': '已安装的脚本',
+  'Add a script': '添加脚本',
+  'Scripts folder': '脚本目录',
+  'Run again': '重新运行',
+  'User scripts are off.': '用户脚本已关闭。',
+  'No scripts yet. Add a .user.js file, or drop one into the scripts folder.': '还没有脚本。添加一个 .user.js 文件，或者把它放进脚本目录。',
+  'No @match, so it runs nowhere': '没有 @match，不会在任何页面运行',
+  'Scripts reloaded': '脚本已重新加载',
+  'That isn\'t a .user.js file': '这不是 .user.js 文件',
   'With their order on the bookmarks bar': '包括它们在收藏栏上的顺序',
   'Kept until you delete them by hand': '保留下次手动删除',
   'Passwords and forms included when you allow them': '你允许时会一并保存密码和表单',

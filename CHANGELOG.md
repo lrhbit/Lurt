@@ -2,6 +2,14 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.3.0] - 2026-12-20
+
+### Added
+
+- **User scripts**, the Tampermonkey kind: `.user.js` files in `Lurt data/mods/scripts`, each with its own `@name`, `@version`, `@match`, `@include`, `@exclude` and `@run-at document-start|document-end|document-idle`. Matching follows Tampermonkey: `*://*.example.com/*`, `*.` covers subdomains, `*` covers everything.
+- The `GM_*` functions scripts call: `GM_info`, `GM_addStyle`, `GM_getValue`/`setValue`/`deleteValue`/`listValues` (kept in `mods/scripts/values.json`), `GM_xmlhttpRequest` (cross-site, done by the browser, no CORS to fight), `GM_openInTab`, `GM_notification`, `GM_log`, `GM_setClipboard`, and `unsafeWindow`.
+- Settings > Extensions > User scripts lists every script with its version and first match, a switch each, and buttons to add a `.user.js`, open the folder, or run them again.
+
 ## [1.2.0] - 2026-12-20
 
 ### Removed

@@ -103,6 +103,10 @@ pub struct Settings {
     pub translate_to: String,
     /// Translate foreign pages without waiting for the button.
     pub translate_auto: bool,
+    /// Run the user scripts in `mods/scripts`.
+    pub scripts: bool,
+    /// Script ids switched off in Settings.
+    pub scripts_off: Vec<String>,
     /// Sites (hosts) the translator leaves alone.
     pub translate_off: Vec<String>,
     /// Set once the "translate into the interface language" default has been applied.
@@ -201,6 +205,8 @@ impl Default for Settings {
             bookmarks_bar: "always".into(),
             history_days: 0,
             translate: false,
+            scripts: true,
+            scripts_off: Vec::new(),
             file_manager: "auto".into(),
             file_manager_exe: String::new(),
             translate_to: "ui".into(),
@@ -383,6 +389,7 @@ impl Store {
         }
         let _ = fs::create_dir_all(dir.join("mods").join("ui"));
         let _ = fs::create_dir_all(dir.join("mods").join("sites"));
+        let _ = fs::create_dir_all(dir.join("mods").join("scripts"));
         // The mods README speaks the same language as the browser, when it's already known.
         let zh = fs::read_to_string(dir.join("settings.json"))
             .ok()
@@ -863,6 +870,9 @@ fn write_mods_readme(dir: &Path, zh: bool) {
          sites\\<domain>.css  Applied to that site and its subdomains,\n\
          \x20                  e.g. youtube.com.css or news.ycombinator.com.css\n\
          sites\\<domain>.js   Runs on that site after the page has loaded.\n\n\
+         scripts\\*.user.js  User scripts (Tampermonkey style): they run on the sites\n\
+         \x20                  their @match / @include lines name. Put a script here,\n\
+         \x20                  or use \"Add a script\" in Settings > Extensions.\n\n\
          Site mods are re-read on every page load, so edits show up on refresh.\n\
          UI mods apply when you press \"Reload mods\" in Settings or restart Lurt.\n";
     let cn = "Lurt 模组\n\
@@ -874,6 +884,8 @@ fn write_mods_readme(dir: &Path, zh: bool) {
          sites\\<域名>.css    只应用到那个域名和它的子域名，\n\
          \x20                  例如 youtube.com.css、news.ycombinator.com.css。\n\
          sites\\<域名>.js     页面加载完后在那个域名上运行。\n\n\
+         scripts\\*.user.js  用户脚本（油猴那种）：在它 @match / @include 指定的网站上运行。\n\
+         \x20                  把脚本放到这里，或者在“设置 → 扩展 → 用户脚本”里点“添加脚本”。\n\n\
          网站模组每次加载页面都会重新读取，改完刷新就生效。\n\
          界面模组要在设置里点“重新加载模组”，或者重启 Lurt。\n";
     // Only ever replaces our own copy: a file the user edited is left alone.

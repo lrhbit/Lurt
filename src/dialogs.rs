@@ -41,6 +41,18 @@ pub fn pick_folder(owner: isize, start: &str) -> Option<String> {
     }
 }
 
+/// Ask for one file, starting in `start`. None if cancelled.
+pub fn pick_file(owner: isize, start: &str) -> Option<String> {
+    unsafe {
+        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        d.SetOptions(d.GetOptions().ok()? | FOS_FORCEFILESYSTEM).ok()?;
+        let fd: IFileDialog = d.cast().ok()?;
+        start_in(&fd, start);
+        fd.Show(Some(HWND(owner as _))).ok()?;
+        result(&fd)
+    }
+}
+
 /// "Save as" for a download, suggesting `path`. None if cancelled.
 pub fn save_file(owner: isize, path: &str) -> Option<String> {
     let p = std::path::Path::new(path);

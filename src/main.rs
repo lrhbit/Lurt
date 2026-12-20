@@ -17,6 +17,7 @@ mod splash;
 mod shell;
 mod store;
 mod tabs;
+mod userscripts;
 mod util;
 
 use std::{
@@ -96,6 +97,8 @@ pub enum Ev {
     ImportedShortcuts(Vec<(String, String)>),
     /// (tab, the page's request, [translation, source language] pairs or null)
     Translated(u32, u64, Value),
+    /// Run this JavaScript in a tab's page (a user script's request came back).
+    Run(u32, String),
     /// Lurt was launched again: the address to open here, or "" to just come forward.
     External(String),
 }
@@ -760,6 +763,8 @@ impl App {
             "t": "settings", "s": self.settings, "backdrop": self.backdrop,
             "shield": self.shield.engine.borrow().is_some(),
             "modsDir": self.store.mods_dir().to_string_lossy(),
+            "scriptsDir": self.scripts_dir().to_string_lossy(),
+            "scripts": userscripts::listing(&self.scripts_dir(), &self.settings.scripts_off),
         }));
     }
 
@@ -932,7 +937,12 @@ impl App {
         let edit = self.w.tabs[idx].editing;
         // The editor is Lurt's own page: nothing to hide from it.
         let script = (!edit).then(|| {
-            privacy::page_script(s.gpc, s.fingerprint, self.seed).unwrap_or_default()
+            let mut js = privacy::page_script(s.gpc, s.fingerprint, self.seed).unwrap_or_default();
+            // User scripts that ask for document-start have to be in before the page is.
+            if s.scripts && !private {
+                js.push_str(&userscripts::injection(&self.store.mods_dir().join("scripts"), &s.scripts_off, &url, "start"));
+            }
+            js
         });
         let view = tabs::create(
             id,
@@ -1432,6 +1442,9 @@ impl App {
             self.reload_views();
         }
         self.update_extensions(old);
+        if old.scripts != s.scripts || old.scripts_off != s.scripts_off {
+            self.run_scripts_everywhere();
+        }
     }
 
     /// The download folder you chose, or the Windows Downloads folder.
@@ -1543,6 +1556,95 @@ impl App {
         self.run_extensions(id);
     }
 
+    /// What a user script asked for over the page bridge.
+    fn on_script(&mut self, id: u32, m: &Value) {
+        let str_of = |k: &str| m[k].as_str().map(|v| v.to_string()).filter(|v| v.len() <= 2048);
+        match m["t"].as_str().unwrap_or("") {
+            "gmSet" => {
+                let (Some(script), Some(k)) = (str_of("script"), str_of("k")) else { return };
+                if script.len() > 200 || k.len() > 200 {
+                    return;
+                }
+                userscripts::set_value(&self.scripts_dir(), &script, &k, m["v"].clone());
+            }
+            "gmDel" => {
+                let (Some(script), Some(k)) = (str_of("script"), str_of("k")) else { return };
+                userscripts::del_value(&self.scripts_dir(), &script, &k);
+            }
+            "gmOpen" => {
+                if let Some(u) = str_of("url").filter(|u| u.starts_with("http://") || u.starts_with("https://")) {
+                    self.new_tab(Some(u), false);
+                }
+            }
+            "gmNote" => {
+                if let Some(text) = str_of("text") {
+                    self.toast(&text);
+                }
+            }
+            "gmXhr" => {
+                let (Some(rid), Some(url)) = (str_of("rid"), str_of("url")) else { return };
+                if !(url.starts_with("http://") || url.starts_with("https://")) {
+                    return;
+                }
+                let (tab_of, proxy_of) = (id, self.proxy.clone());
+                let method = m["method"].as_str().unwrap_or("GET").to_ascii_uppercase();
+                let body = m["data"].as_str().map(|d| d.to_string()).filter(|d| d.len() <= 1024 * 1024);
+                let headers: Vec<(String, String)> = m["headers"]
+                    .as_object()
+                    .map(|o| {
+                        o.iter()
+                            .filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string())))
+                            .take(20)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                std::thread::spawn(move || {
+                    let a: ureq::Agent = ureq::Agent::config_builder()
+                        .timeout_global(Some(std::time::Duration::from_secs(20)))
+                        .build()
+                        .into();
+                    let req = match method.as_str() {
+                        "POST" => a.post(&url),
+                        "PUT" => a.put(&url),
+                        "DELETE" => a.delete(&url),
+                        "HEAD" => a.head(&url),
+                        _ => a.get(&url),
+                    };
+                    let mut req = req;
+                    for (k, v) in &headers {
+                        req = req.header(k, v);
+                    }
+                    let sent = match &body {
+                        Some(b) => req.send(b.as_str()),
+                        None => req.call(),
+                    };
+                    let out = match sent {
+                        Ok(mut r) => {
+                            let status = r.status().as_u16();
+                            let hs = r
+                                .headers()
+                                .iter()
+                                .map(|(k, v)| format!("{k}: {}", v.to_str().unwrap_or("")))
+                                .collect::<Vec<_>>()
+                                .join("\r\n");
+                            let text = r
+                                .body_mut()
+                                .with_config()
+                                .limit(2 * 1024 * 1024)
+                                .read_to_string()
+                                .unwrap_or_default();
+                            json!({ "status": status, "body": text, "headers": hs, "url": url })
+                        }
+                        Err(e) => json!({ "failed": true, "status": 0, "body": String::new(), "error": e.to_string() }),
+                    };
+                    let js = format!("window.__lurtGm&&window.__lurtGm.reply({}, {})", json!(rid), out);
+                    let _ = proxy_of.send_event(Ev::Run(tab_of, js));
+                });
+            }
+            _ => {}
+        }
+    }
+
     /// Inject cosmetic ad filters and the user's site mods once a page's DOM is ready.
     fn inject_page(&self, id: u32) {
         let Some(view) = self.tab(id).and_then(|t| t.view.as_ref()) else { return };
@@ -1563,6 +1665,7 @@ impl App {
                 js.push_str(&r.injected_script);
             }
         }
+        self.run_scripts(id);
         let (mod_css, mod_js) = self.store.site_mods(&host);
         css.push_str(&mod_css);
         js.push_str(&mod_js);
@@ -1576,6 +1679,43 @@ impl App {
             js
         );
         let _ = view.evaluate_script(&script);
+    }
+
+    /// The folder user scripts live in.
+    fn scripts_dir(&self) -> std::path::PathBuf {
+        self.store.mods_dir().join("scripts")
+    }
+
+    /// Run the page's user scripts that wait for the document ("document-end", "document-idle").
+    fn run_scripts(&self, id: u32) {
+        if !self.settings.scripts {
+            return;
+        }
+        let Some(t) = self.tab(id).filter(|t| !t.private && !t.editing) else { return };
+        let Some(view) = &t.view else { return };
+        let url = view.url().unwrap_or_default();
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            return;
+        }
+        let dir = self.scripts_dir();
+        let off = &self.settings.scripts_off;
+        let js = format!(
+            "{}{}",
+            userscripts::injection(&dir, off, &url, "end"),
+            userscripts::injection(&dir, off, &url, "idle")
+        );
+        if !js.is_empty() {
+            let _ = view.evaluate_script(&js);
+        }
+    }
+
+    /// Run them again on every open page, after a script was switched or reloaded.
+    fn run_scripts_everywhere(&self) {
+        for t in &self.w.tabs {
+            if t.view.is_some() {
+                self.run_scripts(t.id);
+            }
+        }
     }
 
     fn shortcut(&mut self, k: &str) {
@@ -1631,6 +1771,11 @@ impl App {
                 }
             }
             Ev::Page(id, raw) => self.on_page(id, &raw),
+            Ev::Run(id, js) => {
+                if let Some(v) = self.tab(id).and_then(|t| t.view.as_ref()) {
+                    let _ = v.evaluate_script(&js);
+                }
+            }
             Ev::Title(id, title) => {
                 if let Some(t) = self.tab_mut(id) {
                     t.title = title;
@@ -1962,6 +2107,14 @@ impl App {
                 self.translating += 1;
                 let job = extensions::Translator { to: extensions::target(&self.settings) };
                 extensions::translate(id, request, texts, job, self.proxy.clone());
+            }
+            // User scripts: their saved values, and the small favours they ask of the
+            // shell. Any page can post these, so they are bounded and only while scripts
+            // are on, never from a private tab.
+            "gmSet" | "gmDel" | "gmXhr" | "gmOpen" | "gmNote" if self.settings.scripts => {
+                if self.tab(id).is_some_and(|t| !t.private) {
+                    self.on_script(id, &m);
+                }
             }
             "trState" if self.settings.translate => {
                 let state = ["idle", "busy", "done", "failed", "same"].into_iter().find(|s| m["s"] == *s).unwrap_or("");
@@ -2401,6 +2554,33 @@ impl App {
                 self.toast("Updating filter lists...");
                 blocker::load(self.store.dir.clone(), true, self.settings.filter_lists.clone(), self.proxy.clone());
             }
+            "openScripts" => {
+                self.open_folder(&self.scripts_dir());
+            }
+            "reloadScripts" => {
+                self.run_scripts_everywhere();
+                self.send_settings();
+                self.toast("Scripts reloaded");
+            }
+            "addScript" => {
+                let start = self.download_dir().to_string_lossy().into_owned();
+                let Some(path) = dialogs::pick_file(self.w.window.hwnd() as isize, &start) else { return };
+                let src = std::path::Path::new(&path);
+                let Some(name) = src.file_name().and_then(|n| n.to_str()) else { return };
+                if !name.ends_with(".user.js") && !name.ends_with(".js") {
+                    self.toast("That isn't a .user.js file");
+                    return;
+                }
+                let name = if name.ends_with(".user.js") { name.to_string() } else { format!("{}.user.js", name.trim_end_matches(".js")) };
+                let dest = self.scripts_dir().join(&name);
+                match std::fs::copy(src, &dest) {
+                    Ok(_) => {
+                        self.send_settings();
+                        self.toast(&format!("Added {}", name.trim_end_matches(".user.js")));
+                    }
+                    Err(e) => self.toast(&format!("Couldn't add that script: {e}")),
+                }
+            }
             "reloadMods" => {
                 self.broadcast(json!({ "t": "mods", "css": self.store.ui_mods() }));
                 if let Some(v) = self.active_view() {
@@ -2543,6 +2723,7 @@ impl Ev {
     fn tab(&self) -> Option<u32> {
         match *self {
             Ev::Page(id, _)
+            | Ev::Run(id, _)
             | Ev::Title(id, _)
             | Ev::Load(id, ..)
             | Ev::Source(id, _)
