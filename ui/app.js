@@ -182,7 +182,7 @@ const H = {
     if (!m.img) { S.previews.delete(m.id); renderWake(cur()); return; }
     shrinkPreview(m.img).then((small) => { S.previews.set(m.id, small); renderWake(cur()); });
   },
-  pageDown() { if (S.panel) closePanel(); closeVol(); closeExt(); },
+  pageDown() { if (S.panel) closePanel(); closeVol(); closeExt(); if (isCut(S.overlay)) closeOverlay(false); },
   shieldInfo(m) {
     if (m.id !== S.active) return;
     S.shieldInfo = m;
@@ -679,9 +679,12 @@ S.shieldInfo = null;
 let popT;
 function openShield() {
   if (settingsOpen()) return;
-  S.shieldInfo = null; pop._tab = S.active;
-  renderPop();
+  if (S.overlay === 'omni-open') box.blur();
+  if (S.overlay === 'bm-open') closeBmMenus();
+  if (S.overlay) closeOverlay(false);
+  S.shieldInfo = null; pop._tab = S.active; pop._hole = '';
   openOverlay('shield-open');
+  renderPop();
   send({ t: 'shieldInfo' });
 }
 function blockedList(info) {
@@ -697,6 +700,7 @@ function placePop() {
   const r = $('#shield').getBoundingClientRect();
   pop.style.top = r.bottom + 8 + 'px';
   pop.style.left = Math.max(8, Math.min(r.right - 320 + 6, innerWidth - 328)) + 'px';
+  cutOut(pop);
 }
 function renderPop() {
   const t = cur(); const info = S.shieldInfo;
@@ -790,22 +794,44 @@ addEventListener('pointermove', (e) => {
 
 // ---- address bar & suggestions --------------------------------------------
 const sugg = $('#sugg');
-// Anything drawn over the page (address suggestions, shield popover) asks Rust to swap
-// the live page for a blurred snapshot, since the page is a native view on top of us.
+// The page is a native view sitting above this window. A popup that has to float over the
+// page therefore asks Rust to cut its exact shape out of the page view: the page keeps
+// running, stays sharp, and clicks outside the popup still reach it. Used by the panels
+// that are meant to be looked through or watched (translator, volume, shield, downloads).
+function cutOut(el) {
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+  const hole = [r.left, r.top, r.width, r.height, rad];
+  const key = hole.map((n) => Math.round(n * 10) / 10).join();
+  if (el._hole !== key) { el._hole = key; send({ t: 'hole', r: hole }); }
+}
+// Panels that cut themselves out of the page instead of being drawn over a snapshot of it.
+const CUT_PANELS = ['shield-open', 'dl-open'];
+const isCut = (cls) => CUT_PANELS.includes(cls);
+// Anything else drawn over the page (address suggestions, the bookmark popover, the
+// settings dialog) asks Rust to swap the live page for a blurred snapshot.
 function openOverlay(cls = 'omni-open') {
   closeVol();
   closeExt();
   if (S.overlay) return;
   S.overlay = cls;
   document.body.classList.add(cls);
-  send({ t: 'overlay', open: true });
+  if (!isCut(cls)) send({ t: 'overlay', open: true });
 }
 function closeOverlay(focusPage) {
   if (!S.overlay) return;
-  document.body.classList.remove(S.overlay);
+  const was = S.overlay;
+  document.body.classList.remove(was);
   S.overlay = false;
   snap.classList.remove('on', 'melt');
   sugg.classList.remove('has');
+  if (isCut(was)) {
+    // The page was never hidden: just give the cut-out area back.
+    send({ t: 'hole', r: null });
+    if (focusPage) send({ t: 'focusPage' });
+    return;
+  }
   send({ t: 'overlay', open: false, focusPage: !!focusPage });
   setTimeout(() => { if (!S.overlay) snap.removeAttribute('src'); }, 250);
 }
@@ -2542,7 +2568,7 @@ function renderDlPop() {
 function patchDlPop() {
   const list = dlPop.querySelector('.dl-list');
   const rows = list ? [...list.children] : [];
-  if (!list || rows.length !== S.dl.length || rows.some((r, i) => +r.dataset.id !== S.dl[i].id)) { renderDlPop(); return; }
+  if (!list || rows.length !== S.dl.length || rows.some((r, i) => +r.dataset.id !== S.dl[i].id)) { renderDlPop(); placeDl(); return; }
   S.dl.forEach((d, i) => {
     const r = rows[i];
     if (!r.classList.contains(d.state) || r.classList.contains('gone') !== !!d.gone) { r.outerHTML = dlRow(d); return; }
@@ -2550,6 +2576,7 @@ function patchDlPop() {
     const bar = r.querySelector('.bar > i');
     if (bar && d.total > 0) bar.style.width = Math.min(100, (d.recv / d.total) * 100) + '%';
   });
+  placeDl();
 }
 H.downloads = (m) => {
   const now = performance.now();
@@ -2577,14 +2604,16 @@ function placeDl() {
   const r = dlBtn.getBoundingClientRect();
   dlPop.style.top = r.bottom + 8 + 'px';
   dlPop.style.left = Math.max(8, Math.min(r.right - 360 + 6, innerWidth - 368)) + 'px';
+  cutOut(dlPop);
 }
 function openDl() {
   if (settingsOpen()) return;
   if (S.overlay === 'omni-open') box.blur();
   if (S.overlay === 'bm-open') closeBmMenus();
   if (S.overlay) closeOverlay(false);
-  renderDlPop(); placeDl();
+  dlPop._hole = '';
   openOverlay('dl-open');
+  renderDlPop(); placeDl();
   send({ t: 'downloads' });
 }
 function closeDl(focusPage) { if (S.overlay === 'dl-open') closeOverlay(focusPage); }

@@ -2,6 +2,17 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.5.4] - 2026-12-20
+
+### Changed
+
+- **The blocking and downloads panels no longer blur the page.** They used to make Rust hide the live page and stand a blurred picture in its place. They now cut their own shape out of the page view, the way the translator and volume panels already did: the page keeps running, stays sharp, and scrolling or clicking outside the panel still works.
+- The translator button moved into the address bar, just left of the bookmark star, where Edge keeps it.
+
+### Removed
+
+- Leftovers from features that are gone: the styles of the old currency button and of the old icon-picker list in the favourite dialog, and two Windows API permissions the program never asked for.
+
 ## [1.5.3] - 2026-12-20
 
 ### Fixed
