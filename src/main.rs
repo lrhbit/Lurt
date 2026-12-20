@@ -1823,6 +1823,17 @@ impl App {
         n
     }
 
+    /// Make a script that just changed take effect: later-running ones go into the
+    /// open pages, and a `document-start` one needs those pages reloaded.
+    fn apply_script(&self, sc: &userscripts::Script) -> usize {
+        let n = match sc.run_at.as_str() {
+            "start" => self.reload_for(sc),
+            _ => 0,
+        };
+        self.run_scripts_everywhere();
+        n
+    }
+
     fn run_scripts_everywhere(&self) {
         for t in &self.w.tabs {
             if t.view.is_some() {
@@ -2682,13 +2693,52 @@ impl App {
                         // A document-start script can only be there from the very first
                         // byte of a page, so the matching tabs are reloaded; one that runs
                         // later is simply injected into them as they are.
-                        let n = if sc.run_at == "start" { self.reload_for(&sc) } else { 0 };
-                        self.run_scripts_everywhere();
+                        let n = self.apply_script(&sc);
                         self.send_settings();
                         self.toast(&match n {
                             0 => format!("Installed {}", id),
                             _ => format!("Installed {} - {} tab(s) reloaded", id, n),
                         });
+                    }
+                    Err(e) => self.toast(&e),
+                }
+            }
+            "scriptOpen" => {
+                let id = s("id");
+                match userscripts::source(&self.scripts_dir(), &id) {
+                    Ok(src) => self.send(&json!({ "t": "scriptSrc", "id": id, "src": src })),
+                    Err(e) => self.toast(&e),
+                }
+            }
+            "scriptNew" => match userscripts::create(&self.scripts_dir()) {
+                Ok((id, src)) => {
+                    self.send(&json!({ "t": "scriptSrc", "id": id, "src": src, "fresh": true }));
+                    self.send_settings();
+                }
+                Err(e) => self.toast(&e),
+            },
+            "scriptSave" => {
+                let (id, src) = (s("id"), s("src"));
+                match userscripts::save(&self.scripts_dir(), &id, &src) {
+                    Ok(sc) => {
+                        let dir = self.scripts_dir();
+                        std::thread::spawn(move || userscripts::prefetch(&dir));
+                        let n = self.apply_script(&sc);
+                        self.send_settings();
+                        self.send(&json!({ "t": "scriptSaved", "id": sc.id, "tabs": n }));
+                        self.toast(&format!("Saved {}", sc.id));
+                    }
+                    Err(e) => self.toast(&e),
+                }
+            }
+            "scriptDelete" => {
+                let id = s("id");
+                match userscripts::remove(&self.scripts_dir(), &id) {
+                    Ok(()) => {
+                        self.settings.scripts_off.retain(|o| o != &id);
+                        self.store.save_settings(&self.settings);
+                        self.send_settings();
+                        self.toast(&format!("Deleted {}", id));
                     }
                     Err(e) => self.toast(&e),
                 }

@@ -114,6 +114,23 @@ const H = {
     if (!document.activeElement?.closest('#settings, #side')) renderSettings();
     renderTiles();
   },
+  scriptSrc(m) {
+    S.src = { id: m.id, dirty: false };
+    const ta = $('#src-text');
+    ta.value = m.src || '';
+    $('#src-id').textContent = m.id + '.user.js';
+    $('#src-hint').textContent = m.fresh ? 'A new script, saved to the scripts folder.' : '';
+    if (S.overlay && S.overlay !== 'src-open') closeOverlay();
+    openOverlay('src-open');
+    ta.focus();
+    ta.setSelectionRange(0, 0);
+    ta.scrollTop = 0;
+  },
+  scriptSaved(m) {
+    if (S.src) S.src.dirty = false;
+    $('#src-hint').textContent = m.tabs ? 'Saved. ' + m.tabs + ' tab(s) reloaded.' : 'Saved.';
+    $('#src-hint').classList.remove('dirty');
+  },
   installAsk(m) {
     S.install = m.meta || null;
     if (S.overlay) closeOverlay();
@@ -1628,6 +1645,37 @@ function runAction(btn) {
   send({ t: btn.dataset.act });
 }
 
+// ---- editing a user script -------------------------------------------------
+const SRC_TA = () => $('#src-text');
+function srcSave() {
+  const ta = SRC_TA();
+  if (!S.src || !ta) return;
+  send({ t: 'scriptSave', id: S.src.id, src: ta.value });
+}
+$('#src-save').addEventListener('click', srcSave);
+$('#src-close').addEventListener('click', () => closeOverlay());
+SRC_TA().addEventListener('input', () => {
+  if (!S.src) return;
+  if (!S.src.dirty) {
+    S.src.dirty = true;
+    $('#src-hint').textContent = 'Unsaved changes';
+    $('#src-hint').classList.add('dirty');
+  }
+});
+SRC_TA().addEventListener('keydown', (e) => {
+  // Tab indents, as it would in an editor; Escape leaves the file alone.
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const ta = e.target; const a = ta.selectionStart; const b = ta.selectionEnd;
+    ta.setRangeText('    ', a, b, 'end');
+    ta.dispatchEvent(new Event('input'));
+  } else if (e.key === 's' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    srcSave();
+  }
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.overlay === 'src-open') { e.preventDefault(); closeOverlay(); } });
+
 // ---- installing a user script ----------------------------------------------
 // A page tried to open or download a .user.js: Lurt fetched it, and this is the ask.
 function renderInstall() {
@@ -2134,7 +2182,8 @@ function field(it, s) {
         `Lurt goes back to how it was on first launch.</small></div>` +
         `<button class="btn danger" data-wipe>${icon('trash')}Delete everything</button></div>`;
     case 'scripts': {
-      const btns = `<div class="btns"><button class="btn" data-act="addScript">${icon('plus')}Add a script</button>` +
+      const btns = `<div class="btns"><button class="btn" data-act="scriptNew">${icon('plus')}New script</button>` +
+        `<button class="btn" data-act="addScript">${icon('folder')}Add a script</button>` +
         `<button class="btn" data-act="openScripts">${icon('folder')}Scripts folder</button>` +
         `<button class="btn" data-act="reloadScripts">${icon('refresh')}Run again</button></div>`;
       if (!s.scripts) return `<div class="hint">User scripts are off.</div>` + btns;
@@ -2145,9 +2194,12 @@ function field(it, s) {
         const commands = mine.length
           ? `<div class="btns">${mine.map(([, cmd, name]) => `<button class="btn sm" data-menu="${esc(x.id)}\u0000${esc(cmd)}">${esc(name)}</button>`).join('')}</div>`
           : '';
+        const tools = `<span class="row-btns">` +
+          `<button class="icon sm" data-edit="${esc(x.id)}" title="Edit">${icon('edit')}</button>` +
+          `<button class="icon sm" data-del="${esc(x.id)}" title="Delete">${icon('trash')}</button></span>`;
         return `<div class="set"><div class="lbl"><b>${esc(x.name)}${x.version ? ` <small>v${esc(x.version)}</small>` : ''}</b>` +
           `<small>${esc(x.desc || (x.matches[0] || 'No @match, so it runs nowhere'))}</small>${commands}</div>` +
-          `<span class="switch"><input type="checkbox" data-script="${esc(x.id)}" ${x.on ? 'checked' : ''} aria-label="${esc(x.name)}"><i></i></span></div>`;
+          `${tools}<span class="switch"><input type="checkbox" data-script="${esc(x.id)}" ${x.on ? 'checked' : ''} aria-label="${esc(x.name)}"><i></i></span></div>`;
       }).join('') + btns;
     }
     case 'fileAssoc': {
@@ -2264,6 +2316,16 @@ function bindSettings(el, active, ownActions) {
     if (menu) {
       const [script, cmd] = menu.dataset.menu.split('\u0000');
       send({ t: 'scriptMenu', script, cmd });
+      return;
+    }
+    const edit = q('[data-edit]');
+    if (edit) { send({ t: 'scriptOpen', id: edit.dataset.edit }); return; }
+    const sdel = q('[data-del]');
+    if (sdel) {
+      if (sdel.dataset.armed) { send({ t: 'scriptDelete', id: sdel.dataset.del }); return; }
+      // One click arms it, the next one within three seconds really deletes it.
+      sdel.dataset.armed = '1'; sdel.classList.add('armed');
+      setTimeout(() => { delete sdel.dataset.armed; sdel.classList.remove('armed'); }, 3000);
       return;
     }
     const tab = q('[data-dltab]');
@@ -2946,6 +3008,15 @@ const ZH = {
   'Run again': '重新运行',
   'User scripts are off.': '用户脚本已关闭。',
   'Install this script?': '要安装这个脚本吗？',
+  'Edit script': '编辑脚本',
+  'Save': '保存',
+  'New script': '新建脚本',
+  'Add a script': '添加脚本',
+  'Edit': '编辑',
+  'Delete': '删除',
+  'A new script, saved to the scripts folder.': '新建的脚本，已存进脚本目录。',
+  'Unsaved changes': '有未保存的改动',
+  'Saved.': '已保存。',
   'Install': '安装',
   'Cancel': '取消',
   'Runs on': '运行于',

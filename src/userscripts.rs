@@ -146,6 +146,74 @@ pub fn install(dir: &Path, name: &str, source: &str) -> Result<String, String> {
     Ok(file)
 }
 
+/// A script id that can only ever name a file inside the folder.
+fn clean_id(id: &str) -> Option<String> {
+    let id = id.trim().trim_end_matches(".user.js");
+    let ok = !id.is_empty()
+        && id.len() <= 100
+        && !id.starts_with('.')
+        && !id.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+        && !id.chars().any(char::is_control);
+    ok.then(|| id.to_string())
+}
+
+/// The text of a script, for the editor.
+pub fn source(dir: &Path, id: &str) -> Result<String, String> {
+    let id = clean_id(id).ok_or("That is not a script name")?;
+    let p = dir.join(format!("{id}.user.js"));
+    fs::read_to_string(&p).map_err(|e| format!("Couldn't read {id}: {e}"))
+}
+
+/// Write an edited script back, and hand back what it now says.
+pub fn save(dir: &Path, id: &str, src: &str) -> Result<Script, String> {
+    let id = clean_id(id).ok_or("That is not a script name")?;
+    if src.len() > 4 * 1024 * 1024 {
+        return Err("That script is too big".into());
+    }
+    if !src.contains("==UserScript==") {
+        return Err("It has no ==UserScript== block, so it was not saved".into());
+    }
+    let _ = fs::create_dir_all(dir);
+    let p = dir.join(format!("{id}.user.js"));
+    fs::write(&p, src).map_err(|e| format!("Couldn't save {id}: {e}"))?;
+    Ok(one(&id, src))
+}
+
+/// A new, empty script, named so it does not land on an existing one.
+pub fn create(dir: &Path) -> Result<(String, String), String> {
+    let _ = fs::create_dir_all(dir);
+    let tpl = "// ==UserScript==\n\
+// @name        My script\n\
+// @version     1.0\n\
+// @description What it does\n\
+// @match       *://*/*\n\
+// @run-at      document-idle\n\
+// @grant       GM_getValue\n\
+// @grant       GM_setValue\n\
+// ==/UserScript==\n\
+\n\
+(function () {\n\
+    'use strict';\n\
+    \n\
+})();\n";
+    for n in 1..500 {
+        let id = if n == 1 { "my-script".to_string() } else { format!("my-script-{n}") };
+        let p = dir.join(format!("{id}.user.js"));
+        if p.exists() {
+            continue;
+        }
+        fs::write(&p, tpl).map_err(|e| format!("Couldn't create a script: {e}"))?;
+        return Ok((id, tpl.to_string()));
+    }
+    Err("Too many my-script files".into())
+}
+
+/// Delete a script file. Its cached libraries stay: another script may want them.
+pub fn remove(dir: &Path, id: &str) -> Result<(), String> {
+    let id = clean_id(id).ok_or("That is not a script name")?;
+    fs::remove_file(dir.join(format!("{id}.user.js"))).map_err(|e| format!("Couldn't delete {id}: {e}"))
+}
+
 /// A stable name for a URL, so the cache survives restarts and edits.
 fn key_of(url: &str) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;

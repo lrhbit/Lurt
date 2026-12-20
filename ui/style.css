@@ -1052,3 +1052,28 @@ body.install-open #scrim { opacity: 1; pointer-events: auto; z-index: 32; }
 #install .warn { font-size: 11.5px; color: var(--fg2); line-height: 1.45; background: color-mix(in srgb, var(--accent) 14%, transparent);
   border-radius: 9px; padding: 8px 10px; }
 #install .btns { display: flex; gap: 8px; justify-content: flex-end; padding: 11px 16px; border-top: 1px solid var(--hair); }
+
+/* ---------- editing a user script ---------------------------------------- */
+#src {
+  position: fixed; inset: 26px; z-index: 34; padding: 0; display: flex; flex-direction: column; overflow: hidden;
+  width: auto; max-width: none; height: auto; max-height: none;
+  background: linear-gradient(180deg, rgb(var(--base) / .9), rgb(var(--base) / .95));
+  backdrop-filter: blur(30px) saturate(1.6);
+  opacity: 0; pointer-events: none; transform: scale(.992);
+  transition: opacity .18s var(--ease), transform .24s var(--ease);
+}
+body.src-open #src { opacity: 1; pointer-events: auto; transform: none; }
+body.src-open #scrim { opacity: 1; pointer-events: auto; z-index: 32; }
+#src header { display: flex; align-items: center; gap: 9px; padding: 9px 10px 9px 15px; border-bottom: 1px solid var(--hair); }
+#src header h2 { font-size: 13px; font-weight: 600; }
+#src header .name { font: 11.5px "Cascadia Code", Consolas, monospace; color: var(--fg3); }
+#src .body { flex: 1; display: flex; min-height: 0; }
+#src-text {
+  flex: 1; min-height: 0; width: 100%; padding: 14px 16px; border: 0; background: transparent; resize: none;
+  font: 12.5px/1.65 "Cascadia Code", Consolas, monospace; tab-size: 2; white-space: pre; overflow: auto;
+}
+#src footer { padding: 7px 15px; border-top: 1px solid var(--hair); font-size: 11.5px; color: var(--fg3); }
+#src .dirty { color: var(--accent); }
+.set .row-btns { display: flex; gap: 2px; align-items: center; }
+.set .row-btns .icon.sm { width: 26px; height: 26px; }
+.set .row-btns .icon.sm.armed { color: #e5484d; }

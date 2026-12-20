@@ -2,6 +2,14 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.5.0] - 2026-12-20
+
+### Added
+
+- **The script's own code, in a window**: every row in Settings has an edit button that opens the file as it is, with Tab indenting, `Ctrl+S` to save and `Esc` to leave. Saving writes it back and puts the new version to work at once, reloading the matching tabs when it runs at `document-start`.
+- Delete a script from that same row: one click arms the button, a second one within three seconds removes the file.
+- **New script** writes a small template with its metadata block, so a script can be written from inside Lurt instead of in an outside editor.
+
 ## [1.4.1] - 2026-12-20
 
 ### Fixed
