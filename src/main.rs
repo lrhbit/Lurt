@@ -1236,36 +1236,6 @@ impl App {
         self.push_state();
     }
 
-    fn go_home(&mut self) {
-        if !self.settings.homepage.is_empty() {
-            let url = util::resolve_input(&self.settings.homepage.clone(), &self.settings.search);
-            self.navigate(url);
-            return;
-        }
-        // The start page needs no page view at all, so drop it to free memory.
-        let id = self.w.active;
-        if !self.may_discard(id) {
-            return;
-        }
-        if let Some(t) = self.tab_mut(id) {
-            t.editing = false;
-            t.unsaved = false;
-            t.view = None;
-            t.shown = false;
-            t.reveal_by = None;
-            t.audible = false;
-            t.url.clear();
-            t.translation = "";
-            t.title.clear();
-            t.fav.clear();
-            t.loading = false;
-            t.back = false;
-            t.fwd = false;
-        }
-        self.push_state();
-        self.focus_address();
-    }
-
     /// Put background tabs to sleep after the configured idle time.
     fn tick(&mut self) {
         if self.started.elapsed() > Duration::from_secs(3) {
@@ -2397,7 +2367,6 @@ impl App {
                     }
                     None => self.wake(self.w.active),
                 },
-                "home" => self.go_home(),
                 _ => {}
             },
             "win" => match s("a").as_str() {

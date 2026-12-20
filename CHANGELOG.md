@@ -2,6 +2,12 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.5.6] - 2026-12-20
+
+### Removed
+
+- The home button, next to reload. It was never used, and its "Home button opens" setting went with it; the start page still opens when there is no page to show.
+
 ## [1.5.5] - 2026-12-20
 
 ### Fixed

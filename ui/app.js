@@ -12,7 +12,6 @@ const P = {
   back: '<path d="M15 5l-7 7 7 7"/>',
   fwd: '<path d="M9 5l7 7-7 7"/>',
   reload: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>',
-  home: '<path d="M4.5 10.5L12 4l7.5 6.5V19a1 1 0 0 1-1 1H15v-5.5H9V20H5.5a1 1 0 0 1-1-1z"/>',
   plus: '<path d="M12 5.5v13M5.5 12h13"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.2-3.8 4-5.5 7.5-5.5s6.3 1.7 7.5 5.5"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.4 3.4-5 6.5-5s5.5 1.6 6.5 5M16 4.6a3.5 3.5 0 0 1 0 6.8M18 15.2c1.8.7 3 2.3 3.5 4.8"/>',
@@ -370,7 +369,6 @@ $('#newtab').innerHTML = icon('plus');
 $('#back').innerHTML = icon('back');
 $('#fwd').innerHTML = icon('fwd');
 $('#reload').innerHTML = icon('reload');
-$('#home').innerHTML = icon('home');
 $('#star').innerHTML = icon('star');
 $('#menu').innerHTML = icon('menu');
 $('#side-close').innerHTML = icon('x');
@@ -539,7 +537,6 @@ $('#newtab').oncontextmenu = (e) => {
 $('#back').onclick = () => send({ t: 'nav', a: 'back' });
 $('#fwd').onclick = () => send({ t: 'nav', a: 'forward' });
 $('#reload').onclick = () => send({ t: 'nav', a: 'reload' });
-$('#home').onclick = () => send({ t: 'nav', a: 'home' });
 $('#star').onclick = () => (S.overlay === 'star-open' ? closeStar(true) : openStar());
 $('#shield').onclick = () => (S.overlay === 'shield-open' ? closeShield() : openShield());
 
@@ -1833,7 +1830,6 @@ const SECTIONS = [
     ]],
     ['Startup', [
       { k: 'restore_session', label: 'Reopen last session\'s tabs', type: 'toggle' },
-      { k: 'homepage', label: 'Home button opens', desc: 'Leave empty for the start page', type: 'text', placeholder: 'Start page' },
     ]],
   ] },
   { id: 'privacy', icon: 'shield', title: 'Privacy & trackers', groups: [
@@ -2977,7 +2973,6 @@ const ZH = {
   'In private windows': '隐私窗口中使用',
   "Google often asks private windows to prove you're human": 'Google 常要求隐私窗口先完成人机验证',
   "Reopen last session's tabs": '重新打开上次的标签页',
-  'Home button opens': '主页按钮打开',
   'Leave empty for the start page': '留空则打开起始页',
   'Filter lists': '过滤列表',
   'Block ads & trackers': '拦截广告与跟踪器',
@@ -3128,7 +3123,6 @@ const ZH = {
   'Back (Alt+Left)': '后退 (Alt+←)',
   'Forward (Alt+Right)': '前进 (Alt+→)',
   'Reload (F5)': '重新加载 (F5)',
-  'Home': '主页',
   'Search or enter address': '搜索或输入地址',
   'Bookmark (Ctrl+D)': '收藏 (Ctrl+D)',
   'Ad & tracker blocking': '广告与跟踪器拦截',

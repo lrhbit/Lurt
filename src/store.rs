@@ -34,8 +34,6 @@ pub struct Settings {
     pub search: String,
     /// The same, for private tabs; "same" uses `search`.
     pub private_search: String,
-    /// Empty means the built-in start page.
-    pub homepage: String,
     pub restore_session: bool,
     pub adblock: bool,
     /// Sites where blocking is paused.
@@ -172,7 +170,6 @@ impl Default for Settings {
             page_zoom: 100,
             search: "google".into(),
             private_search: "duckduckgo".into(),
-            homepage: String::new(),
             restore_session: true,
             adblock: true,
             adblock_allow: Vec::new(),
