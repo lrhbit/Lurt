@@ -2,6 +2,13 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.4.1] - 2026-12-20
+
+### Fixed
+
+- A newly installed `document-start` script no longer needs a restart of the browser to show up: every open tab its `@match` lines cover is reloaded at once (the editor is left alone). Scripts that run later are injected into the open tabs instead, so nothing is reloaded for them.
+- `@noframes` is honoured. The initialisation script reaches every frame, so a script that asks for the top page only (night modes, overlay buttons) was otherwise running once per iframe and nesting its own effect.
+
 ## [1.4.0] - 2026-12-20
 
 ### Added

@@ -1803,6 +1803,26 @@ impl App {
     }
 
     /// Run them again on every open page, after a script was switched or reloaded.
+    /// Reload the open tabs a newly installed script would run on, so a
+    /// `document-start` script starts without the user restarting anything.
+    fn reload_for(&self, sc: &userscripts::Script) -> usize {
+        if self.settings.scripts_off.iter().any(|o| o == &sc.id) {
+            return 0;
+        }
+        let mut n = 0;
+        for t in &self.w.tabs {
+            if t.editing {
+                continue;
+            }
+            if let Some(v) = &t.view {
+                if userscripts::runs(sc, &t.url) && v.reload().is_ok() {
+                    n += 1;
+                }
+            }
+        }
+        n
+    }
+
     fn run_scripts_everywhere(&self) {
         for t in &self.w.tabs {
             if t.view.is_some() {
@@ -2655,14 +2675,20 @@ impl App {
                 let name = meta["name"].as_str().unwrap_or("script").to_string();
                 match userscripts::install(&self.scripts_dir(), &name, &src) {
                     Ok(file) => {
+                        let id = file.trim_end_matches(".user.js").to_string();
+                        let sc = userscripts::one(&id, &src);
                         let dir = self.scripts_dir();
                         std::thread::spawn(move || userscripts::prefetch(&dir));
-                        if let Some(v) = self.active_view() {
-                            let _ = v.reload();
-                        }
+                        // A document-start script can only be there from the very first
+                        // byte of a page, so the matching tabs are reloaded; one that runs
+                        // later is simply injected into them as they are.
+                        let n = if sc.run_at == "start" { self.reload_for(&sc) } else { 0 };
                         self.run_scripts_everywhere();
                         self.send_settings();
-                        self.toast(&format!("Installed {}", file.trim_end_matches(".user.js")));
+                        self.toast(&match n {
+                            0 => format!("Installed {}", id),
+                            _ => format!("Installed {} - {} tab(s) reloaded", id, n),
+                        });
                     }
                     Err(e) => self.toast(&e),
                 }

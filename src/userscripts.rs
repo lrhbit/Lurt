@@ -28,7 +28,14 @@ pub struct Script {
     pub requires: Vec<String>,
     /// `@resource NAME URL`, fetched into the same cache.
     pub resources: Vec<(String, String)>,
+    /// Set by `@noframes`: the script wants the top page only.
+    pub noframes: bool,
     pub code: String,
+}
+
+/// One script, parsed from its source: what an install just wrote.
+pub fn one(id: &str, src: &str) -> Script {
+    parse(id, src)
 }
 
 /// Read the metadata block. A file without one still runs, on nothing.
@@ -43,6 +50,7 @@ fn parse(id: &str, src: &str) -> Script {
         run_at: "end".to_string(),
         requires: Vec::new(),
         resources: Vec::new(),
+        noframes: false,
         code: src.to_string(),
     };
     for line in src.lines().take(300) {
@@ -72,7 +80,8 @@ fn parse(id: &str, src: &str) -> Script {
             "@exclude" | "@exclude-match" => sc.excludes.push(v.to_string()),
             "@run-at" => {
                 sc.run_at = match v {
-                    "document-start" => "start",
+                    "noframes" | "noframes;" => sc.noframes = true,
+                "document-start" => "start",
                     "document-idle" => "idle",
                     _ => "end",
                 }
@@ -362,8 +371,10 @@ pub fn injection(dir: &Path, off: &[String], url: &str, at: &str) -> String {
             js.push_str(&format!("console.warn('[lurt script {}] a @require library is missing, so it was skipped');\n", json!(sc.id)));
             continue;
         }
+        // `@noframes` is ours to honour: the initialisation script reaches every frame.
+        let (open, close) = if sc.noframes { ("if(window.top===window.self){", "}") } else { ("", "") };
         js.push_str(&format!(
-            "try{{window.__lurtGm.api({});\n{}\n{}\n}}catch(e){{console.error('[lurt script {}]',e)}}\n",
+            "try{{{open}window.__lurtGm.api({});\n{}\n{}\n{close}}}catch(e){{console.error('[lurt script {}]',e)}}\n",
             json!(sc.id),
             libs,
             sc.code,
@@ -433,5 +444,18 @@ mod tests {
         assert_eq!(s.version, "1.2");
         assert_eq!(s.run_at, "start");
         assert!(runs(&s, "https://anything.test/"));
+        assert!(!s.noframes);
+    }
+
+    #[test]
+    fn noframes_is_kept_and_guarded() {
+        let src = "// ==UserScript==\n// @name F\n// @match *://*/*\n// @noframes\n// @run-at document-start\n// ==/UserScript==\nvoid 0;\n";
+        assert!(parse("f", src).noframes);
+        let dir = std::env::temp_dir().join("lurt-noframes-test");
+        let _ = fs::create_dir_all(&dir);
+        let _ = fs::write(dir.join("f.user.js"), src);
+        let js = injection(&dir, &[], "https://x.test/", "start");
+        assert!(js.contains("window.top===window.self"));
+        let _ = fs::remove_dir_all(&dir);
     }
 }
