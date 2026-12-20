@@ -2,6 +2,16 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.5.7] - 2026-12-20
+
+### Added
+
+- A background picture for the start page. Settings → Start page → Background offers Bing's daily photo, or a picture of your own: an image address, an image API that answers with JSON naming a picture, or a file on this PC. The picture is fetched in Rust, so no cross-origin rules apply, and Bing's is remembered once a day.
+
+### Removed
+
+- The row of favourite tiles on the start page, and the add-favourite button under it, along with the favourites and removed-sites settings that fed them. The page is now the clock, the search box and the picture.
+
 ## [1.5.6] - 2026-12-20
 
 ### Removed

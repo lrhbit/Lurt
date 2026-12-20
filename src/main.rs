@@ -14,6 +14,7 @@ mod importer;
 mod instance;
 mod pdfedit;
 mod splash;
+mod startbg;
 mod shell;
 mod store;
 mod tabs;
@@ -95,8 +96,8 @@ pub enum Ev {
     Imported(Result<(usize, usize), String>, String),
     /// A site's favicon for the loading screen color: (host, data: URL or None).
     FavData(String, Option<String>),
-    /// New tab shortcuts found while importing a browser profile: (title, url).
-    ImportedShortcuts(Vec<(String, String)>),
+    /// The start page's background, already a URL or a data: URL.
+    StartBg(Option<String>),
     /// (tab, the page's request, [translation, source language] pairs or null)
     Translated(u32, u64, Value),
     /// Run this JavaScript in a tab's page (a user script's request came back).
@@ -1356,12 +1357,20 @@ impl App {
 
     fn send_list(&self, kind: &str, q: &str) {
         let items = match kind {
-            "history" => self.store.history(q, 300),
-            // Extra candidates so the UI can skip hidden and pinned sites.
-            "top" => self.store.top_sites(40),
             _ => self.store.bookmarks(),
         };
         self.send(json!({ "t": "list", "kind": kind, "items": items }));
+    }
+
+    /// Fetch the start page's picture off the UI thread and hand it back when it arrives.
+    fn refresh_start_bg(&self) {
+        let (mode, own, dir) =
+            (self.settings.start_bg.clone(), self.settings.start_bg_url.clone(), self.store.dir.clone());
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            let img = startbg::picture(&mode, &own, &dir);
+            let _ = proxy.send_event(Ev::StartBg(img));
+        });
     }
 
     fn apply_settings(&mut self, new: Settings) {
@@ -1369,6 +1378,9 @@ impl App {
             return;
         }
         let old = std::mem::replace(&mut self.settings, new);
+        if self.settings.start_bg != old.start_bg || self.settings.start_bg_url != old.start_bg_url {
+            self.refresh_start_bg();
+        }
         self.shield.privacy.set(privacy_of(&self.settings));
         *self.shield.downloads.borrow_mut() = download_prefs(&self.settings);
         self.shield.enabled.set(self.settings.adblock);
@@ -2134,23 +2146,11 @@ impl App {
                     self.send_settings();
                 }
             }
-            Ev::ShieldFailed => self.toast("Couldn't download filter lists. Blocking is off until it can."),
             Ev::FavData(host, data) => {
                 self.broadcast(json!({ "t": "favData", "host": host, "data": data }));
             }
-            Ev::ImportedShortcuts(list) => {
-                // Add them to the start page favourites, skipping sites already pinned.
-                let mut s = self.settings.clone();
-                for (title, url) in list {
-                    let host = util::host_of(&url);
-                    if host.is_empty() || s.shortcuts.iter().any(|x| util::host_of(&x.url) == host && x.url == url) {
-                        continue;
-                    }
-                    s.hidden_tiles.retain(|h| *h != host);
-                    let title = if title.trim().is_empty() { host.clone() } else { title };
-                    s.shortcuts.push(store::Shortcut { title, url });
-                }
-                self.apply_settings(s);
+            Ev::StartBg(img) => {
+                self.broadcast(json!({ "t": "startBg", "img": img }));
             }
             Ev::Imported(result, from) => {
                 let text = match result {
@@ -2158,7 +2158,6 @@ impl App {
                     Err(e) => format!("Import from {from} failed: {e}"),
                 };
                 self.send(json!({ "t": "imported", "text": text }));
-                self.send_list("top", "");
                 self.bookmarks_changed();
             }
         }
@@ -2447,6 +2446,7 @@ impl App {
             }
             "shieldInfo" => self.send_shield_info(),
             "list" => self.send_list(&s("kind"), &s("q")),
+            "startBg" => self.refresh_start_bg(),
             "suggest" => {
                 let q = s("q");
                 let private = self.tab(self.w.active).is_some_and(|t| t.private);
@@ -2536,7 +2536,6 @@ impl App {
             "clearHistoryRange" => {
                 let n = self.store.clear_history_since(m["secs"].as_i64().unwrap_or(-1).max(0));
                 self.send_list("history", &s("q"));
-                self.send_list("top", "");
                 self.toast(&format!("Deleted {n} history {}", if n == 1 { "entry" } else { "entries" }));
             }
             "clearHistory" => {
@@ -2561,8 +2560,6 @@ impl App {
                 self.store.save_settings(&self.settings);
                 self.bookmarks_changed();
                 self.send_list("history", "");
-                // The start page's favourites come from bookmarks and history: reload them.
-                self.send_list("top", "");
                 self.toast("All browser data deleted");
             }
             "clearData" => {
@@ -2874,10 +2871,6 @@ impl App {
                         let mut total = (0, 0);
                         let mut err = None;
                         for src in importer::detect() {
-                            let batch = importer::read_profile(&src.id, &scratch);
-                            if let Ok(b) = &batch {
-                                let _ = proxy.send_event(Ev::ImportedShortcuts(b.shortcuts.clone()));
-                            }
                             match batch.and_then(|b| importer::save(&db, &b)) {
                                 Ok((b, h)) => {
                                     total.0 += b;
@@ -2891,10 +2884,6 @@ impl App {
                             _ => Ok(total),
                         }
                     } else {
-                        let batch = importer::read_profile(&id, &scratch);
-                        if let Ok(b) = &batch {
-                            let _ = proxy.send_event(Ev::ImportedShortcuts(b.shortcuts.clone()));
-                        }
                         batch.and_then(|b| importer::save(&db, &b))
                     };
                     let _ = proxy.send_event(Ev::Imported(result, label));

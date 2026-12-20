@@ -28,6 +28,10 @@ pub struct Settings {
     pub reduce_motion: bool,
     pub rounded_pages: bool,
     pub show_clock: bool,
+    /// Start page background: "none" | "bing" (Bing's daily photo) | "url".
+    pub start_bg: String,
+    /// The picture for "url": an image address, an image API, or a file on this PC.
+    pub start_bg_url: String,
     /// How big websites are shown, in percent (25..=500). Ctrl + scroll changes it.
     pub page_zoom: u32,
     /// "duckduckgo" | "google" | "bing" | "brave" | "startpage" | "ecosia" | a URL with %s
@@ -83,10 +87,6 @@ pub struct Settings {
     pub save_passwords: bool,
     /// Autofill addresses and other form data.
     pub autofill: bool,
-    /// Favourites pinned to the start page, in order.
-    pub shortcuts: Vec<Shortcut>,
-    /// Sites (hosts) removed from the start page's most-visited tiles.
-    pub hidden_tiles: Vec<String>,
     /// Bookmarks bar under the toolbar: "always" | "start" (start page only) | "never".
     pub bookmarks_bar: String,
     /// Delete history older than this many days, automatically. 0 = keep forever.
@@ -147,13 +147,6 @@ pub struct Download {
     pub open: bool,
 }
 
-#[derive(Serialize, Deserialize, Clone, PartialEq, Default)]
-#[serde(default)]
-pub struct Shortcut {
-    pub title: String,
-    pub url: String,
-}
-
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -167,6 +160,8 @@ impl Default for Settings {
             reduce_motion: false,
             rounded_pages: true,
             show_clock: true,
+            start_bg: "none".into(),
+            start_bg_url: String::new(),
             page_zoom: 100,
             search: "google".into(),
             private_search: "duckduckgo".into(),
@@ -197,8 +192,6 @@ impl Default for Settings {
             ui_css: String::new(),
             save_passwords: true,
             autofill: true,
-            shortcuts: Vec::new(),
-            hidden_tiles: Vec::new(),
             bookmarks_bar: "always".into(),
             history_days: 0,
             translate: false,
@@ -505,31 +498,6 @@ impl Store {
              ORDER BY last DESC LIMIT ?2",
             params![like(q), limit],
         )
-    }
-
-    /// Start-page tiles: bookmarks first, topped up with the most-visited sites.
-    pub fn top_sites(&self, n: usize) -> Vec<Entry> {
-        let mut out = self.bookmarks();
-        out.truncate(n);
-        if out.len() < n {
-            let hosts: Vec<String> = out.iter().map(|e| crate::util::host_of(&e.url)).collect();
-            let mut seen = hosts;
-            for e in self.query(
-                "SELECT url, title, last FROM history ORDER BY visits DESC, last DESC LIMIT ?2",
-                params![like(""), 200],
-            ) {
-                let h = crate::util::host_of(&e.url);
-                if h.is_empty() || seen.contains(&h) {
-                    continue;
-                }
-                seen.push(h);
-                out.push(e);
-                if out.len() >= n {
-                    break;
-                }
-            }
-        }
-        out
     }
 
     pub fn delete_history(&self, url: &str) {

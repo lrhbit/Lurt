@@ -111,7 +111,6 @@ const H = {
     applyLook();
     renderExt();
     if (!document.activeElement?.closest('#settings, #side')) renderSettings();
-    renderTiles();
   },
   scriptSrc(m) {
     S.src = { id: m.id, dirty: false };
@@ -136,10 +135,7 @@ const H = {
     renderInstall();
     openOverlay('install-open');
   },
-  list(m) {
-    if (m.kind === 'top') { S.top = m.items; renderTiles(); }
-    else if (S.panel === m.kind) renderList(m.kind, m.items);
-  },
+  list(m) { if (S.panel === m.kind) renderList(m.kind, m.items); },
   suggest(m) { if (m.q === box.value.trim()) renderSugg(m.items); },
   overlay(m) {
     if (!S.overlay) return;
@@ -948,29 +944,9 @@ function renderStart() {
   document.body.classList.toggle('blank', blank);
   const priv = !!(t && t.private);
   document.body.classList.toggle('private', priv);
-  if (blank && !S.blank) send({ t: 'list', kind: 'top' });
-  if (blank && !S.blankInit) { S.blankInit = true; send({ t: 'list', kind: 'top' }); }
+  if (blank && !S.blank) send({ t: 'startBg' });
   S.blank = blank;
   syncBar();
-}
-// Favourites (pinned by you) come first, then most-visited sites you haven't removed.
-S.top = [];
-function tileList() {
-  const s = S.settings || {};
-  const pins = (s.shortcuts || []).map((p) => ({ ...p, pinned: true }));
-  const hidden = new Set(s.hidden_tiles || []);
-  const taken = new Set(pins.map((p) => hostOf(p.url)));
-  const rest = S.top.filter((i) => {
-    const h = hostOf(i.url);
-    if (!h || hidden.has(h) || taken.has(h)) return false;
-    taken.add(h); return true;
-  });
-  return [...pins, ...rest.slice(0, Math.max(0, 8 - pins.length))];
-}
-function tileName(i) {
-  const host = hostOf(i.url);
-  if (i.pinned && i.title) return i.title;
-  return (i.title || host).split(/[|\-–—:·]/)[0].trim() || host;
 }
 // Site icons: /favicon.ico, or the icon the site's pages declare (Discord and others have no
 // /favicon.ico). Lurt remembers declared icons, and looks one up on the homepage the first
@@ -983,14 +959,6 @@ function iconImg(host, fallback, attr = 'src') {
   const src = known || `https://${host}/favicon.ico`;
   return `<img ${attr}="${esc(src)}" alt="" onerror="iconMiss(${esc(JSON.stringify(host))});this.outerHTML=${esc(JSON.stringify(fallback))}">`;
 }
-// Start page tiles are bigger than the engine's small picture of an icon, so they try the
-// site's own file first and fall back to the picture.
-function tileIcon(host, fallback) {
-  const picture = S.icons[host];
-  if (!picture?.startsWith('data:')) return iconImg(host, fallback);
-  return `<img src="${esc(`https://${host}/favicon.ico`)}" alt="" data-picture="${esc(picture)}" ` +
-    `onerror="if(this.dataset.picture){this.src=this.dataset.picture;delete this.dataset.picture}else this.outerHTML=${esc(JSON.stringify(fallback))}">`;
-}
 function iconMiss(host) {
   if (S.icons[host] !== undefined || S.iconAsked.has(host)) return;
   S.iconAsked.add(host);
@@ -998,111 +966,25 @@ function iconMiss(host) {
 }
 let iconT = 0;
 H.icons = (m) => { S.icons = m.map || {}; redrawIcons(); };
+H.startBg = (m) => {
+  const img = $('#start-bg');
+  if (!m.img) { img.removeAttribute('src'); document.body.classList.remove('start-bg'); return; }
+  img.onload = () => document.body.classList.add('start-bg');
+  img.onerror = () => { img.removeAttribute('src'); document.body.classList.remove('start-bg'); };
+  img.src = m.img;
+};
 H.icon = (m) => {
   S.icons[m.host] = m.url;
   clearTimeout(iconT);
   iconT = setTimeout(redrawIcons, 200);
 };
-function redrawIcons() { renderTiles(); renderBmBar(); renderTabs(); }
+function redrawIcons() { renderBmBar(); renderTabs(); }
 // For long lists (history, suggestions): an icon Lurt already knows, else the letter,
 // without asking every listed site for one.
 function knownIcon(url, title) {
   const src = S.icons[hostOf(url)];
   const fallback = letter(url, title);
   return src ? `<img src="${esc(src)}" alt="" onerror="this.outerHTML=${esc(JSON.stringify(fallback))}">` : fallback;
-}
-function renderTiles() {
-  if (tileDrag?.on) return; // redrawn when you let go
-  S.tiles = tileList();
-  $('#tiles').innerHTML = S.tiles.map((i, n) => {
-    const host = hostOf(i.url);
-    return `<button class="tile${i.pinned ? ' pinned' : ''}" data-i="${n}" data-url="${esc(i.url)}" title="${esc(i.title || i.url)}"><span class="ic glass">` +
-      `${tileIcon(host, letter(i.url, i.title))}</span><span>${esc(tileName(i))}</span></button>`;
-  }).join('');
-}
-$('#tile-add').innerHTML = icon('plus');
-$('#tile-add').onclick = () => editTile(null);
-// Drag a tile to reorder. Everything up to the one you moved becomes a favourite, since
-// only favourites keep their place (the rest follow how often you visit them).
-var tileDrag = null;
-$('#tiles').addEventListener('dragstart', (e) => e.preventDefault());
-$('#tiles').addEventListener('mousedown', (e) => {
-  const el = e.target.closest('.tile'); if (!el || e.button !== 0) return;
-  const r = el.getBoundingClientRect();
-  tileDrag = { el, x: e.clientX, y: e.clientY, gx: e.clientX - r.left, gy: e.clientY - r.top, on: false };
-});
-addEventListener('mousemove', (e) => {
-  const d = tileDrag; if (!d) return;
-  if (!(e.buttons & 1) || !d.el.isConnected) { endTileDrag(); return; }
-  if (!d.on) {
-    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
-    d.on = true;
-    d.el.classList.add('dragging');
-  }
-  // Layout positions ignore the transform on the tile being dragged.
-  const o = d.el.offsetParent.getBoundingClientRect();
-  const px = e.clientX - o.left, py = e.clientY - o.top;
-  const all = [...$('#tiles').children];
-  const over = all.find((t) => t !== d.el && px >= t.offsetLeft && px < t.offsetLeft + t.offsetWidth &&
-    py >= t.offsetTop && py < t.offsetTop + t.offsetHeight);
-  if (over) $('#tiles').insertBefore(d.el, all.indexOf(d.el) < all.indexOf(over) ? over.nextElementSibling : over);
-  d.el.style.transform = `translate(${px - d.gx - d.el.offsetLeft}px, ${py - d.gy - d.el.offsetTop}px)`;
-});
-function endTileDrag() {
-  const d = tileDrag; if (!d) return;
-  tileDrag = null;
-  if (!d.on) return;
-  // Letting go over a tile must not open it.
-  d.el.addEventListener('click', (e) => e.stopPropagation(), { capture: true, once: true });
-  setTimeout(() => {
-    const shown = [...$('#tiles').children].map((x) => S.tiles[+x.dataset.i]);
-    const moved = S.tiles[+d.el.dataset.i];
-    const upTo = Math.max(shown.indexOf(moved), ...shown.map((t, n) => (t.pinned ? n : -1)));
-    const list = shown.slice(0, upTo + 1).map((t) => ({ title: t.pinned ? t.title : tileName(t), url: t.url }));
-    setSetting('shortcuts', list);
-  });
-}
-addEventListener('mouseup', endTileDrag);
-$('#tiles').addEventListener('click', (e) => {
-  const b = e.target.closest('.tile[data-url]'); if (b) send({ t: 'open', url: b.dataset.url, newTab: e.ctrlKey });
-});
-$('#tiles').addEventListener('auxclick', (e) => {
-  const b = e.target.closest('.tile[data-url]'); if (b && e.button === 1) send({ t: 'open', url: b.dataset.url, newTab: true });
-});
-$('#tiles').addEventListener('contextmenu', (e) => {
-  const b = e.target.closest('.tile[data-i]'); if (!b) return;
-  e.preventDefault();
-  const t = S.tiles[+b.dataset.i]; if (!t) return;
-  const items = [
-    { icon: 'arrow', label: 'Open', run: () => send({ t: 'open', url: t.url }) },
-    { icon: 'external', label: 'Open in new tab', run: () => send({ t: 'open', url: t.url, newTab: true }) },
-    '-',
-  ];
-  if (t.pinned) {
-    items.push({ icon: 'edit', label: 'Edit', run: () => editTile(t) });
-    items.push({ icon: 'trash', label: 'Remove from favourites', danger: true, run: () => removePin(t.url) });
-  } else {
-    items.push({ icon: 'pin', label: 'Add to favourites', run: () => savePin(null, tileName(t), t.url) });
-    items.push({ icon: 'trash', label: 'Remove from start page', danger: true, run: () => hideTile(t.url) });
-  }
-  showMenu(e.clientX, e.clientY, items);
-});
-function savePin(origUrl, title, url) {
-  const list = [...(S.settings.shortcuts || [])];
-  const i = origUrl ? list.findIndex((p) => p.url === origUrl) : -1;
-  if (i >= 0) list[i] = { title, url }; else list.push({ title, url });
-  // A pinned site shouldn't stay hidden.
-  setSetting('hidden_tiles', (S.settings.hidden_tiles || []).filter((h) => h !== hostOf(url)));
-  setSetting('shortcuts', list, { rerender: true });
-}
-function removePin(url) {
-  setSetting('shortcuts', (S.settings.shortcuts || []).filter((p) => p.url !== url), { rerender: true });
-  toast('Removed from favourites');
-}
-function hideTile(url) {
-  const h = hostOf(url); if (!h) return;
-  setSetting('hidden_tiles', [...new Set([...(S.settings.hidden_tiles || []), h])], { rerender: true });
-  toast(`Removed ${h}. Bring it back in Settings → Start page`);
 }
 
 // ---- right-click menu --------------------------------------------------------
@@ -1131,19 +1013,8 @@ addEventListener('mousedown', (e) => { if (!ctx.contains(e.target)) hideMenu(); 
 // close right-click menus on the bookmarks bar as soon as they opened.
 addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus()) hideMenu(); }, 150));
 
-// ---- add / edit favourite dialog ------------------------------------------------
+// ---- dialogs (bookmarks, settings prompts, confirmations) ----------------------
 const dlg = $('#tile-dlg');
-function editTile(t) {
-  dlg._orig = t ? t.url : null;
-  dlg._save = null;
-  dlg.innerHTML = `<h3>${t ? 'Edit favourite' : 'Add a favourite'}</h3>` +
-    `<label>Address<input class="field" id="td-url" value="${esc(t?.url || '')}" placeholder="youtube.com" spellcheck="false"></label>` +
-    `<label>Name<input class="field" id="td-name" value="${esc(t ? tileName(t) : '')}" placeholder="Optional" spellcheck="false"></label>` +
-    `<div class="err" id="td-err"></div>` +
-    `<div class="btns"><button class="btn" data-d="cancel">Cancel</button><button class="btn primary" data-d="save">Save</button></div>`;
-  document.body.classList.add('dlg-open');
-  setTimeout(() => $('#td-url').focus(), 30);
-}
 function closeDlg() { document.body.classList.remove('dlg-open'); bmSync(); }
 // A typed address as a full URL, or '' if it isn't one.
 function normUrl(u) {
@@ -1157,22 +1028,13 @@ function normUrl(u) {
     return x.href;
   } catch { return ''; }
 }
-function saveDlg() {
-  let u = $('#td-url').value.trim();
-  if (!u) { $('#td-err').textContent = 'Type an address, like youtube.com'; return; }
-  u = normUrl(u);
-  if (!u) { $('#td-err').textContent = "That doesn't look like a web address"; return; }
-  const name = $('#td-name').value.trim() || hostOf(u).split('.')[0].replace(/^./, (c) => c.toUpperCase());
-  savePin(dlg._orig, name, u);
-  closeDlg();
-}
 dlg.addEventListener('click', (e) => {
   const d = e.target.closest('[data-d]')?.dataset.d;
   if (d === 'cancel') closeDlg();
-  if (d === 'save') (dlg._save || saveDlg)();
+  if (d === 'save') dlg._save?.();
 });
 dlg.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); (dlg._save || saveDlg)(); }
+  if (e.key === 'Enter') { e.preventDefault(); dlg._save?.(); }
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeDlg(); }
 });
 $('#scrim').addEventListener('mousedown', () => {
@@ -1809,8 +1671,10 @@ const SECTIONS = [
     ]],
   ] },
   { id: 'start', icon: 'grid', title: 'Start page', groups: [
-    ['Favourites', [{ type: 'shortcuts' }]],
-    ['Removed sites', [{ type: 'hidden' }]],
+    ['Background', [
+      { k: 'start_bg', label: 'Background', type: 'seg', opts: [['none', 'None'], ['bing', 'Bing daily photo'], ['url', 'Your own']], kw: 'background wallpaper picture photo image' },
+      { k: 'start_bg_url', label: 'Your picture', desc: 'An image address, an image API, or a file on this PC', type: 'text', placeholder: 'https://... or C:/pics/a.jpg', kw: 'image url api file path wallpaper' },
+    ]],
     ['Show', [{ k: 'show_clock', label: 'Clock and date', type: 'toggle' }]],
   ] },
   { id: 'bookmarks', icon: 'star', title: 'Bookmarks', groups: [
@@ -2179,22 +2043,6 @@ function field(it, s) {
       return `<div class="set col"><div class="lbl"><small>Blocking is paused on these sites</small></div><div class="chips">` +
         s.adblock_allow.map((h) => `<span>${esc(h)}<button data-unallow="${esc(h)}" title="Resume blocking">${icon('x')}</button></span>`).join('') + '</div></div>';
     }
-    case 'shortcuts': {
-      const list = s.shortcuts || [];
-      let h = list.map((p, i) => `<div class="lrow"><span class="fav">${iconImg(hostOf(p.url), letter(p.url, p.title))}</span>` +
-        `<div class="txt"><span class="t">${esc(p.title || hostOf(p.url))}</span><span class="u">${esc(pretty(p.url))}</span></div>` +
-        `<button class="icon sm" data-sc-edit="${i}" title="Edit">${icon('edit')}</button>` +
-        `<button class="icon sm" data-sc-del="${i}" title="Remove">${icon('trash')}</button></div>`).join('');
-      if (!list.length) h += `<div class="hint">Pin your own sites to the start page. You can also right-click any tile there.</div>`;
-      return h + `<div class="btns"><button class="btn" data-sc-add>${icon('plus')}Add a favourite</button></div>`;
-    }
-    case 'hidden': {
-      const list = s.hidden_tiles || [];
-      if (!list.length) return `<div class="hint">Sites you remove from the start page show up here, so you can bring them back.</div>`;
-      return `<div class="set col"><div class="chips">` +
-        list.map((h) => `<span>${esc(h)}<button data-unhide="${esc(h)}" title="Show on the start page again">${icon('x')}</button></span>`).join('') + '</div></div>' +
-        `<div class="btns"><button class="btn" data-unhide="*">${icon('eye')}Show all again</button></div>`;
-    }
     case 'importPC': {
       const src = S.sources;
       const busy = !!S.importing;
@@ -2287,7 +2135,6 @@ let saveT;
 function setSetting(k, v, { lazy = false, rerender = false } = {}) {
   S.settings[k] = v;
   applyLook();
-  if (k === 'shortcuts' || k === 'hidden_tiles') renderTiles();
   clearTimeout(saveT);
   saveT = setTimeout(() => send({ t: 'settings', s: S.settings }), lazy ? 300 : 0);
   if (rerender) renderSettings();
@@ -2400,13 +2247,6 @@ function bindSettings(el, active, ownActions) {
     if (go) { openSettings(go.dataset.settings); return; }
     const un = q('[data-unallow]');
     if (un) { setSetting('adblock_allow', S.settings.adblock_allow.filter((h) => h !== un.dataset.unallow), { rerender: true }); return; }
-    const uh = q('[data-unhide]');
-    if (uh) { const h = uh.dataset.unhide; setSetting('hidden_tiles', h === '*' ? [] : S.settings.hidden_tiles.filter((x) => x !== h), { rerender: true }); return; }
-    if (q('[data-sc-add]')) { editTile(null); return; }
-    const ed = q('[data-sc-edit]');
-    if (ed) { const p = S.settings.shortcuts[+ed.dataset.scEdit]; editTile({ ...p, pinned: true }); return; }
-    const del = q('[data-sc-del]');
-    if (del) { removePin(S.settings.shortcuts[+del.dataset.scDel].url); }
   });
 }
 bindSettings($('#set-body'), settingsOpen, true);
@@ -2471,7 +2311,7 @@ document.addEventListener('change', (e) => {
 
 // ---- startup skeleton ----------------------------------------------------------------
 // Rust draws a skeleton of this UI before the engine starts. Things whose size depends on
-// your data (tiles, bookmarks, the clock) are measured here and saved for next launch.
+// your data (bookmarks, the clock) are measured here and saved for next launch.
 let skelT, skelLast = '';
 function saveSkeleton() {
   clearTimeout(skelT);
@@ -2481,7 +2321,6 @@ function saveSkeleton() {
     // Width of the text itself (the clock lines are full-width blocks).
     const textW = (el) => { if (!el) return 0; const r = document.createRange(); r.selectNodeContents(el); return Math.round(r.getBoundingClientRect().width); };
     const shape = {
-      tiles: [...document.querySelectorAll('#tiles .tile > span:not(.ic)')].map(w).filter((x) => x > 0),
       bm: [...document.querySelectorAll('#bmbar .bm')].filter((e) => e.offsetParent && e.getBoundingClientRect().right < innerWidth - 30).map(w),
       time_w: textW($('#time')) || 259,
       date_w: textW($('#date')) || 148,
@@ -2963,6 +2802,12 @@ const ZH = {
   'Reduce motion': '减少动画',
   'Turn off animations': '关闭动画',
   'Clock and date': '时钟与日期',
+  'Background': '背景',
+  'None': '无',
+  'Bing daily photo': 'Bing 每日一图',
+  'Your own': '自定义图片',
+  'Your picture': '图片地址',
+  'An image address, an image API, or a file on this PC': '图片直链、图片 API，或本机上的图片文件',
   'Show the bookmarks bar': '显示收藏夹栏',
   'Ctrl+Shift+B shows or hides it': 'Ctrl+Shift+B 可显示或隐藏',
   'Show all bookmarks': '查看全部收藏',
@@ -3163,7 +3008,6 @@ const ZH = {
   'Bookmarks and folders': '收藏与文件夹',
   'Bookmarks and history': '收藏与历史记录',
   'Drag them on the bar to reorder, right-click for more': '在栏上拖动可排序，右键有更多操作',
-  'Pin your own sites to the start page. You can also right-click any tile there.': '把你常用的网站固定到起始页，也可以在起始页右键任意图标。',
   'Sites you remove from the start page show up here, so you can bring them back.': '从起始页移除的网站会出现在这里，可以再放回去。',
   'Files you download appear here': '下载的文件会出现在这里',
   'Files in the mods folder stay.': 'mods 文件夹里的文件不会删除。',
