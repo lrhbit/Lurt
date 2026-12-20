@@ -1357,6 +1357,7 @@ impl App {
 
     fn send_list(&self, kind: &str, q: &str) {
         let items = match kind {
+            "history" => self.store.history(q, 300),
             _ => self.store.bookmarks(),
         };
         self.send(json!({ "t": "list", "kind": kind, "items": items }));
@@ -2146,6 +2147,7 @@ impl App {
                     self.send_settings();
                 }
             }
+            Ev::ShieldFailed => self.toast("Couldn't download filter lists. Blocking is off until it can."),
             Ev::FavData(host, data) => {
                 self.broadcast(json!({ "t": "favData", "host": host, "data": data }));
             }
@@ -2871,6 +2873,7 @@ impl App {
                         let mut total = (0, 0);
                         let mut err = None;
                         for src in importer::detect() {
+                            let batch = importer::read_profile(&src.id, &scratch);
                             match batch.and_then(|b| importer::save(&db, &b)) {
                                 Ok((b, h)) => {
                                     total.0 += b;
@@ -2884,6 +2887,7 @@ impl App {
                             _ => Ok(total),
                         }
                     } else {
+                        let batch = importer::read_profile(&id, &scratch);
                         batch.and_then(|b| importer::save(&db, &b))
                     };
                     let _ = proxy.send_event(Ev::Imported(result, label));
