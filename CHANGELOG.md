@@ -2,6 +2,12 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.5.5] - 2026-12-20
+
+### Fixed
+
+- The translator button and the bookmark star had a full toolbar gap between them, on top of the padding the icons already carry, so they read as two separate islands rather than the single pair Edge shows. The gap is cancelled between them.
+
 ## [1.5.4] - 2026-12-20
 
 ### Changed
