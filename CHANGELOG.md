@@ -2,6 +2,12 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.5.8] - 2026-12-21
+
+### Fixed
+
+- The start page's background was gone after a restart with the picture still chosen: the page only asked for it when it came back from a web page, never on the first start page of a launch. It now asks once per launch, and Lurt keeps the resolved picture, so a new tab costs no request. A picture that fails to load is retried the next time the start page shows.
+
 ## [1.5.7] - 2026-12-20
 
 ### Added

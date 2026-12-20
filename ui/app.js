@@ -944,7 +944,8 @@ function renderStart() {
   document.body.classList.toggle('blank', blank);
   const priv = !!(t && t.private);
   document.body.classList.toggle('private', priv);
-  if (blank && !S.blank) send({ t: 'startBg' });
+  // Ask once per launch: Rust keeps the picture, so this costs nothing on later tabs.
+  if (blank && !S.bgSeen) { S.bgSeen = true; send({ t: 'startBg' }); }
   S.blank = blank;
   syncBar();
 }
@@ -968,9 +969,11 @@ let iconT = 0;
 H.icons = (m) => { S.icons = m.map || {}; redrawIcons(); };
 H.startBg = (m) => {
   const img = $('#start-bg');
-  if (!m.img) { img.removeAttribute('src'); document.body.classList.remove('start-bg'); return; }
+  // No picture (or one that won't load): try again next time the start page shows.
+  const fail = () => { img.removeAttribute('src'); document.body.classList.remove('start-bg'); S.bgSeen = false; };
+  if (!m.img) return fail();
   img.onload = () => document.body.classList.add('start-bg');
-  img.onerror = () => { img.removeAttribute('src'); document.body.classList.remove('start-bg'); };
+  img.onerror = fail;
   img.src = m.img;
 };
 H.icon = (m) => {

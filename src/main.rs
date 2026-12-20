@@ -209,6 +209,8 @@ struct App {
     dl_push_at: Option<Instant>,
     /// A .user.js we fetched and are asking about: (url, source, what to show).
     pending_script: Option<(String, String, Value)>,
+    /// The start page's picture once resolved, so a new tab or a restart costs nothing.
+    start_bg: Option<String>,
 }
 
 /// `LURT_BENCH=1` prints startup timings to stderr, never shows the window,
@@ -333,6 +335,7 @@ fn main() {
         pruned_at: None,
         translating: 0,
         pending_script: None,
+        start_bg: None,
         started: Instant::now(),
         quit: false,
         exit_clear: None,
@@ -1363,8 +1366,18 @@ impl App {
         self.send(json!({ "t": "list", "kind": kind, "items": items }));
     }
 
-    /// Fetch the start page's picture off the UI thread and hand it back when it arrives.
-    fn refresh_start_bg(&self) {
+    /// Hand the start page its picture: the one already resolved, or a fresh fetch.
+    /// The picture comes from here rather than from the page so that cross-origin rules
+    /// never apply, and so a local file can be read as well as a link.
+    fn send_start_bg(&mut self) {
+        if let Some(img) = self.start_bg.clone() {
+            self.send(json!({ "t": "startBg", "img": img }));
+            return;
+        }
+        if self.settings.start_bg == "none" {
+            self.send(json!({ "t": "startBg", "img": null }));
+            return;
+        }
         let (mode, own, dir) =
             (self.settings.start_bg.clone(), self.settings.start_bg_url.clone(), self.store.dir.clone());
         let proxy = self.proxy.clone();
@@ -1380,7 +1393,8 @@ impl App {
         }
         let old = std::mem::replace(&mut self.settings, new);
         if self.settings.start_bg != old.start_bg || self.settings.start_bg_url != old.start_bg_url {
-            self.refresh_start_bg();
+            self.start_bg = None;
+            self.send_start_bg();
         }
         self.shield.privacy.set(privacy_of(&self.settings));
         *self.shield.downloads.borrow_mut() = download_prefs(&self.settings);
@@ -2152,6 +2166,7 @@ impl App {
                 self.broadcast(json!({ "t": "favData", "host": host, "data": data }));
             }
             Ev::StartBg(img) => {
+                self.start_bg = img.clone();
                 self.broadcast(json!({ "t": "startBg", "img": img }));
             }
             Ev::Imported(result, from) => {
@@ -2448,7 +2463,7 @@ impl App {
             }
             "shieldInfo" => self.send_shield_info(),
             "list" => self.send_list(&s("kind"), &s("q")),
-            "startBg" => self.refresh_start_bg(),
+            "startBg" => self.send_start_bg(),
             "suggest" => {
                 let q = s("q");
                 let private = self.tab(self.w.active).is_some_and(|t| t.private);
