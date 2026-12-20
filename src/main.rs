@@ -1442,7 +1442,7 @@ impl App {
             self.reload_views();
         }
         self.update_extensions(old);
-        if old.scripts != s.scripts || old.scripts_off != s.scripts_off {
+        if old.scripts != self.settings.scripts || old.scripts_off != self.settings.scripts_off {
             self.run_scripts_everywhere();
         }
     }
@@ -1603,20 +1603,29 @@ impl App {
                         .timeout_global(Some(std::time::Duration::from_secs(20)))
                         .build()
                         .into();
-                    let req = match method.as_str() {
-                        "POST" => a.post(&url),
-                        "PUT" => a.put(&url),
-                        "DELETE" => a.delete(&url),
-                        "HEAD" => a.head(&url),
-                        _ => a.get(&url),
-                    };
-                    let mut req = req;
-                    for (k, v) in &headers {
-                        req = req.header(k, v);
-                    }
-                    let sent = match &body {
-                        Some(b) => req.send(b.as_str()),
-                        None => req.call(),
+                    let sent = match method.as_str() {
+                        "POST" | "PUT" | "PATCH" => {
+                            let mut req = match method.as_str() {
+                                "POST" => a.post(&url),
+                                "PUT" => a.put(&url),
+                                _ => a.patch(&url),
+                            };
+                            for (k, v) in &headers {
+                                req = req.header(k, v);
+                            }
+                            req.send(body.clone().unwrap_or_default().as_str())
+                        }
+                        _ => {
+                            let mut req = match method.as_str() {
+                                "HEAD" => a.head(&url),
+                                "DELETE" => a.delete(&url),
+                                _ => a.get(&url),
+                            };
+                            for (k, v) in &headers {
+                                req = req.header(k, v);
+                            }
+                            req.call()
+                        }
                     };
                     let out = match sent {
                         Ok(mut r) => {
