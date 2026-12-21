@@ -53,7 +53,7 @@ fn bing_url() -> Option<String> {
 }
 
 fn download(url: &str) -> Option<Vec<u8>> {
-    let bytes = agent().get(url).call().ok()?.body_mut().with_config().limit(MAX_FILE as usize).read_to_vec().ok()?;
+    let bytes = agent().get(url).call().ok()?.body_mut().with_config().limit(MAX_FILE).read_to_vec().ok()?;
     // A truncated or HTML answer is not a picture: JPEG, PNG, WebP or GIF have their own start.
     let head = bytes.get(..4)?;
     let ok = head.starts_with(&[0xFF, 0xD8])
