@@ -2,6 +2,13 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.7.8] - 2026-12-22
+
+### Changed
+
+- **The article test is looser about how prose is laid out.** It now takes four paragraphs of moderate length, or six lines broken by the box itself, or one long unbroken run of text, where before it wanted five fuller paragraphs or nothing; the text needed afterwards drops from 400 characters to 150, and a page may hold a few more links. Chapter pages are the reason: prose on those pages comes as a wall of text, as `<br>`-separated lines, or as paragraphs, and all three now count.
+- The test for what makes a page an application is unchanged, so a chat still stays out.
+
 ## [1.7.7] - 2026-12-22
 
 ### Fixed

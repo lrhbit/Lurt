@@ -25,11 +25,11 @@
     // A box holding at least this much text is worth calling an article.
     const ARTICLE = 250;
     // Found by scoring rather than by its markup, a box needs this much to convince.
-    const LONG = 600;
+    const LONG = 400;
     // Below this, after cleaning, there is nothing left worth reading on its own page.
-    const SHORT = 400;
+    const SHORT = 150;
     // What a candidate body must score to be treated as the article (see `score`).
-    const BODY = 5;
+    const BODY = 4;
     // What the page must score to be treated as an application (see `appScore`).
     const APP = 5;
 
@@ -54,7 +54,10 @@
       const brs = el.getElementsByTagName('br').length;
       const total = len(el);
       const median = lens.length >= 3 ? mid(lens) : brs ? Math.round(total / (brs + 1)) : 0;
-      return { ps, brs, total, median, blocks: Math.max(lens.length, brs) };
+      let blocks = Math.max(lens.length, brs);
+      // One unbroken wall of text is prose too, read as a single long block.
+      if (!blocks && total >= 600) blocks = 1;
+      return { ps, brs, total, median, blocks };
     };
     const abs = (u) => { try { return new URL(u, location.href).href; } catch (_) { return ''; } };
     const meta = (sel) => { const el = document.querySelector(sel); return el ? (el.getAttribute('content') || '').trim() : ''; };
@@ -141,11 +144,12 @@
       // A box named as a content region, or prose shaped like one: paragraphs of some
       // length, or lines the box breaks itself.
       if (strong) s += 3;
-      else if (sh.ps.length >= 5 && sh.median >= 80) s += 2;
-      else if (sh.brs >= 8 && sh.median >= 20) s += 2;
+      else if (sh.ps.length >= 4 && sh.median >= 60) s += 2;
+      else if (sh.brs >= 6 && sh.median >= 12) s += 2;
+      else if (sh.blocks === 1) s += 2;
       if (headingBefore(el)) s += 1;
-      if (sh.blocks >= 3) s += 1;
-      if (sh.median >= 60) s += 1;
+      if (sh.blocks >= 2) s += 1;
+      if (sh.median >= 45) s += 1;
       if (sh.total >= (document.body.textContent || '').length * 0.25) s += 1;
       if (/\/(article|post|news|story|blog|docs?|wiki|detail|chapter|book|read)\b/i.test(location.pathname)) s += 1;
       // Against: buttons on the prose, stamps, an avatar wall, a column of short rows.
@@ -201,7 +205,7 @@
           if (node.nodeType === 3) chars += (node.nodeValue || '').length;
           else if (node.nodeName === 'BR') brs += 1;
         }
-        if (chars < 150 || brs < 4) continue;
+        if (chars < 150 || (brs < 4 && chars < 400)) continue;
         let node = el;
         let depth = 0;
         while (node && depth < 4) {
@@ -226,7 +230,7 @@
       // Prose is a run of paragraphs, not one stray line among links.
       if (!box || len(box) < LONG) return null;
       // A run of paragraphs, or a run of lines: either is prose.
-      return shape(box).blocks >= 3 ? { el: box, strong: false } : null;
+      return shape(box).blocks >= 2 || (shape(box).blocks === 1 && len(box) >= 600) ? { el: box, strong: false } : null;
     };
 
     const DROP = 'script,style,noscript,link,meta,iframe,object,embed,canvas,svg,video,audio,form,input,button,select,textarea,nav,aside,footer,header,menu,dialog,[role="navigation"],[role="banner"],[role="complementary"],[role="dialog"],[aria-modal="true"]';
@@ -281,8 +285,10 @@
       let links = 0;
       for (const a of c.querySelectorAll('a')) links += text(a).length;
       // An article is prose that happens to hold links, not a page of links.
-      if (links / Math.max(1, words.length) > 0.25) return '';
-      if (c.querySelectorAll('p,pre,blockquote,li').length < 2 && c.getElementsByTagName('br').length < 6) return '';
+      if (links / Math.max(1, words.length) > 0.35) return '';
+      // With no blocks at all, a long unbroken run of text still reads.
+      if (c.querySelectorAll('p,pre,blockquote,li').length < 1 && c.getElementsByTagName('br').length < 4
+        && words.length < 600) return '';
       let html = c.innerHTML || '';
       if (html.length > CLIP) {
         // Too big to carry: the words alone still read fine in the template.
