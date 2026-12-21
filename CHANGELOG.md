@@ -2,6 +2,12 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.7.7] - 2026-12-22
+
+### Fixed
+
+- **Chapter pages read as articles again.** Plenty of prose is not in `<p>` tags: a novel chapter or an older page writes its paragraphs in one box, broken by `<br>`. The detector counted only paragraphs, so those pages came back as "not an article". Lines broken by the box itself now count as blocks, a box of them counts as prose, and the cleaned text is accepted the same way. Line breaks are also no longer mistaken for a column of short rows, which had taken two points off every chapter page.
+
 ## [1.7.6] - 2026-12-21
 
 ### Changed

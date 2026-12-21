@@ -46,6 +46,16 @@
       const v = ns.filter((n) => n > 0).sort((a, b) => a - b);
       return v.length ? v[v.length >> 1] : 0;
     };
+    // A box's prose: paragraphs where a site uses them, and where it does not, the lines
+    // its own <br>s break - novel chapters and older pages are written that way.
+    const shape = (el) => {
+      const ps = Array.from(el.querySelectorAll('p,pre,blockquote'));
+      const lens = ps.map(len);
+      const brs = el.getElementsByTagName('br').length;
+      const total = len(el);
+      const median = lens.length >= 3 ? mid(lens) : brs ? Math.round(total / (brs + 1)) : 0;
+      return { ps, brs, total, median, blocks: Math.max(lens.length, brs) };
+    };
     const abs = (u) => { try { return new URL(u, location.href).href; } catch (_) { return ''; } };
     const meta = (sel) => { const el = document.querySelector(sel); return el ? (el.getAttribute('content') || '').trim() : ''; };
     const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -68,6 +78,19 @@
         if (w > 0 && w <= 48) n += 1;
       }
       return n;
+    };
+    // A titled section: a heading inside the box, or one just before it.
+    const headingBefore = (el) => {
+      if (el.querySelector('h1,h2')) return true;
+      let n = el;
+      for (let up = 0; n && up < 3; up += 1, n = n.parentElement) {
+        let prev = n.previousElementSibling;
+        for (let step = 0; prev && step < 3; step += 1, prev = prev.previousElementSibling) {
+          if (/^H[12]$/.test(prev.tagName)) return true;
+          if (prev.querySelector && prev.querySelector('h1,h2')) return true;
+        }
+      }
+      return false;
     };
     // Every control the browser can tab to, or type into.
     const CONTROLS = 'button,[role="button"],input,select,textarea,[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
@@ -111,24 +134,27 @@
     // ---- pass 1: is this box the article? -------------------------------------------
     const score = (el, strong, sem) => {
       let s = 0;
+      const sh = shape(el);
       // The page said outright that this is an article: believe it, and let the shape of
       // the prose decide the rest.
       if (sem) s += 2;
-      const ps = Array.from(el.querySelectorAll('p,pre,blockquote'));
-      const lens = ps.map(len);
-      const m = mid(lens);
-      // A box named as a content region, or prose shaped like one.
+      // A box named as a content region, or prose shaped like one: paragraphs of some
+      // length, or lines the box breaks itself.
       if (strong) s += 3;
-      else if (ps.length >= 5 && m >= 80) s += 2;
-      if (el.querySelector('h1,h2')) s += 1;
-      if (ps.length >= 3) s += 1;
-      if (m >= 60) s += 1;
-      if (len(el) >= (document.body.textContent || '').length * 0.25) s += 1;
-      if (/\/(article|post|news|story|blog|docs?|wiki|detail)\b/i.test(location.pathname)) s += 1;
-      // Against: stamps, an avatar wall, a column of short rows.
+      else if (sh.ps.length >= 5 && sh.median >= 80) s += 2;
+      else if (sh.brs >= 8 && sh.median >= 20) s += 2;
+      if (headingBefore(el)) s += 1;
+      if (sh.blocks >= 3) s += 1;
+      if (sh.median >= 60) s += 1;
+      if (sh.total >= (document.body.textContent || '').length * 0.25) s += 1;
+      if (/\/(article|post|news|story|blog|docs?|wiki|detail|chapter|book|read)\b/i.test(location.pathname)) s += 1;
+      // Against: buttons on the prose, stamps, an avatar wall, a column of short rows.
+      if (el.querySelectorAll('button,[role="button"]').length >= 10) s -= 3;
       if (stamps(el) >= 8) s -= 1;
       if (small(el) >= 3) s -= 1;
-      const kids = Array.from(el.children).map(len);
+      // Rows, not line breaks: a chapter broken by <br> is one column of prose, not a
+      // list of short messages.
+      const kids = Array.from(el.children).filter((k) => !/^(BR|HR)$/.test(k.tagName)).map(len);
       if (kids.length >= 20 && mid(kids) < 120) s -= 2;
       return s;
     };
@@ -165,6 +191,25 @@
           depth += 1;
         }
       }
+      // The same credit for boxes that write their prose in lines, not paragraphs.
+      let n = 0;
+      for (const el of document.querySelectorAll('div,section,article,td,dd')) {
+        if (++n > 4000) break;
+        let chars = 0;
+        let brs = 0;
+        for (const node of el.childNodes) {
+          if (node.nodeType === 3) chars += (node.nodeValue || '').length;
+          else if (node.nodeName === 'BR') brs += 1;
+        }
+        if (chars < 150 || brs < 4) continue;
+        let node = el;
+        let depth = 0;
+        while (node && depth < 4) {
+          sc.set(node, (sc.get(node) || 0) + chars * (1 - depth * 0.2));
+          node = node.parentElement;
+          depth += 1;
+        }
+      }
       let box = null;
       let top = 0;
       for (const [el, worth] of sc) {
@@ -180,7 +225,8 @@
       }
       // Prose is a run of paragraphs, not one stray line among links.
       if (!box || len(box) < LONG) return null;
-      return box.querySelectorAll('p,pre,blockquote').length >= 3 ? { el: box, strong: false } : null;
+      // A run of paragraphs, or a run of lines: either is prose.
+      return shape(box).blocks >= 3 ? { el: box, strong: false } : null;
     };
 
     const DROP = 'script,style,noscript,link,meta,iframe,object,embed,canvas,svg,video,audio,form,input,button,select,textarea,nav,aside,footer,header,menu,dialog,[role="navigation"],[role="banner"],[role="complementary"],[role="dialog"],[aria-modal="true"]';
@@ -236,7 +282,7 @@
       for (const a of c.querySelectorAll('a')) links += text(a).length;
       // An article is prose that happens to hold links, not a page of links.
       if (links / Math.max(1, words.length) > 0.25) return '';
-      if (c.querySelectorAll('p,pre,blockquote,li').length < 2) return '';
+      if (c.querySelectorAll('p,pre,blockquote,li').length < 2 && c.getElementsByTagName('br').length < 6) return '';
       let html = c.innerHTML || '';
       if (html.length > CLIP) {
         // Too big to carry: the words alone still read fine in the template.
