@@ -2,15 +2,30 @@
 
 All notable changes to Lurt are listed here, newest first.
 
-## [1.6.2] - 2026-12-21
+## [1.7.0] - 2026-12-21
+
+### The user script layer, rebuilt against what the managers actually do
+
+I read the ScriptCat and Tampermonkey API references and rebuilt the bridge to match them, instead of patching whichever script tripped over it this time.
+
+- **`GM.*` now exists.** Every script written in the last few years calls `GM.getValue`, `GM.xmlHttpRequest` and the rest; only the old `GM_*` names were here before, so a modern script found none of them. Both are now present, over the same storage.
+- **`@grant` decides what a script can see.** Each script runs inside a wrapper whose parameters are exactly the names it granted: it gets `GM_setValue` and not `GM_cookie`, and `@grant none` gets the page and no API at all, which is what it asks for. Two scripts on one page can no longer write into each other's storage — the old bare-names-on-`window` approach handed every script the first one's storage.
+- `GM_info` carries `scriptMetaStr`, the real `@author` / `@icon` / `@homepage` / `@grant` / `@require` lists, and a `runAt` in the spelling a script expects.
+- `GM_xmlhttpRequest` honours `timeout`, `responseType` (`text`, `json`, `arraybuffer`, `blob`, `document`), `nocache` and `cookie`, and fires `onloadstart`, `onprogress`, `onloadend`, `ontimeout` and `onabort`. `abort()` works.
+- New: `GM_download`, `GM_cookie`, `GM_setValues` / `GM_getValues` / `GM_deleteValues`, `GM_getTabs`, `GM_closeNotification`, `GM_updateNotification`. `GM_notification` takes the whole details object and falls back to the browser's own toast when it cannot use the system's.
+- `GM_openInTab` takes the options object and returns a tab that can be closed again; `active: false` really opens it in the background.
+- `GM_getResourceURL` answers with a `data:` URL, and with a blob URL when asked for one. A resource that is not text is carried as bytes now, so icons and fonts come back intact.
+- `@require-css` is loaded; `@run-at document-body` waits for a body; `@storageName` shares storage by name; `@resource` URLs are cached without their `#md5-…` checksum; `@match` learns `http*://` schemes, ports, and `*.cn`-style top-level domains.
+- A script now runs inside a function, so a top-level `return` in a script is legal here, the way it is under a manager.
 
 ### Fixed
 
-- **A script that asks for `document-start` was handed the document before the parser had made a single node.** That is earlier than any script manager goes: `document.documentElement` and `document.body` could both still be null, so a script that touched either on its first line died there and left nothing on the page. The injection now waits for the root element and then runs — the same moment a manager's document-start gives a script.
-- `GM_info.script` answered with the file name and an empty version. Scripts put that version in request headers and compare it against the published one; a script that finds it empty can refuse to start, and one that sends it can be turned away by its server. It now carries the real `@name`, `@namespace`, `@version`, `@description`, the `@match` list and the `@resource` names.
-- A script whose `@require` library had not been downloaded was skipped whole — no code, no error, nothing on the page. It now runs without the missing library and says which one is missing in the console.
-- A script that throws while starting is now reported in a toast, once per script and message, carrying the first line of the error. Before, it went to a console nobody had open, which looks exactly like the script never being installed.
-- The same script could reach one document twice — once from the start-up preload, once from a later pass over every tab — and a script that builds a panel built it twice, or fought with itself. It now runs once per document, whichever way it arrives.
+- A `document-start` script was handed the document before the parser had made a single node — earlier than any manager goes — so `document.documentElement` could still be null and a script that touched it on its first line died there, silently.
+- `GM_info.script.version` was empty. Scripts put that version in request headers and compare it against the published one; a script that finds it empty can refuse to start, and one that sends it can be turned away by its server.
+- A script whose `@require` library had not been downloaded was skipped whole: no code, no error, nothing on the page. It runs without the missing library now and says which one is missing.
+- A script that throws while starting reaches a toast, once per script and message, with the first line of the error. Before, it went to a console nobody had open, which looks exactly like the script never being installed.
+- The same script could reach one document twice and build its panel twice, and a page's later bundle could hide the values a script had saved.
+- A page's two bundles (one at document-start, one later) used to replace each other's metadata; the second now folds into the first.
 
 ## [1.6.1] - 2026-12-21
 

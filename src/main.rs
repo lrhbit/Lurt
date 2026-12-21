@@ -1664,16 +1664,34 @@ impl App {
             }
             "gmMenu" => {
                 let (Some(script), Some(cmd)) = (str_of("script"), str_of("cmd")) else { return };
+                let gone = m["remove"].as_bool().unwrap_or(false);
                 let name = str_of("name").unwrap_or_else(|| cmd.clone());
                 if let Some(t) = self.tab_mut(id) {
                     t.menus.retain(|(a, b, _)| !(a == &script && b == &cmd));
-                    t.menus.push((script, cmd, name));
+                    if !gone {
+                        t.menus.push((script, cmd, name));
+                    }
                 }
                 self.send_settings();
             }
             "gmOpen" => {
                 if let Some(u) = str_of("url").filter(|u| u.starts_with("http://") || u.starts_with("https://")) {
-                    self.new_tab(Some(u), false);
+                    // A script asks for a tab in the background more often than not.
+                    let active = m["active"].as_bool().unwrap_or(true);
+                    let back = self.w.active;
+                    let opened = self.new_tab(Some(u), false);
+                    if !active && back != opened {
+                        self.activate(back);
+                    }
+                    if let (Some(rid), Some(view)) = (str_of("rid"), self.tab(id).and_then(|t| t.view.clone())) {
+                        let js = format!("window.__lurtGm&&window.__lurtGm.tabOpened({}, {})", json!(rid), opened);
+                        let _ = view.evaluate_script(&js);
+                    }
+                }
+            }
+            "gmTabClose" => {
+                if let Some(tid) = m["tabId"].as_u64().filter(|t| *t > 0) {
+                    self.close_tab(tid as u32);
                 }
             }
             "gmNote" => {
@@ -1689,6 +1707,11 @@ impl App {
                 let (tab_of, proxy_of) = (id, self.proxy.clone());
                 let method = m["method"].as_str().unwrap_or("GET").to_ascii_uppercase();
                 let body = m["data"].as_str().map(|d| d.to_string()).filter(|d| d.len() <= 1024 * 1024);
+                // A script says how long it is willing to wait. 20s is what both
+                // managers give it by default.
+                let ms = m["timeout"].as_u64().unwrap_or(20_000).clamp(1_000, 120_000);
+                // An image or a file has to come back as bytes, not as text.
+                let binary = matches!(m["responseType"].as_str(), Some("arraybuffer" | "blob"));
                 let headers: Vec<(String, String)> = m["headers"]
                     .as_object()
                     .map(|o| {
@@ -1700,7 +1723,7 @@ impl App {
                     .unwrap_or_default();
                 std::thread::spawn(move || {
                     let a: ureq::Agent = ureq::Agent::config_builder()
-                        .timeout_global(Some(std::time::Duration::from_secs(20)))
+                        .timeout_global(Some(std::time::Duration::from_millis(ms)))
                         .build()
                         .into();
                     let sent = match method.as_str() {
@@ -1730,19 +1753,37 @@ impl App {
                     let out = match sent {
                         Ok(mut r) => {
                             let status = r.status().as_u16();
+                            let status_text = r.status().canonical_reason().unwrap_or("").to_string();
                             let hs = r
                                 .headers()
                                 .iter()
                                 .map(|(k, v)| format!("{k}: {}", v.to_str().unwrap_or("")))
                                 .collect::<Vec<_>>()
                                 .join("\r\n");
-                            let text = r
-                                .body_mut()
-                                .with_config()
-                                .limit(2 * 1024 * 1024)
-                                .read_to_string()
-                                .unwrap_or_default();
-                            json!({ "status": status, "body": text, "headers": hs, "url": url })
+                            if binary {
+                                let bytes = r
+                                    .body_mut()
+                                    .with_config()
+                                    .limit(16 * 1024 * 1024)
+                                    .read_to_vec()
+                                    .unwrap_or_default();
+                                json!({
+                                    "status": status,
+                                    "statusText": status_text,
+                                    "body": "",
+                                    "b64": base64::engine::general_purpose::STANDARD.encode(&bytes),
+                                    "headers": hs,
+                                    "url": url
+                                })
+                            } else {
+                                let text = r
+                                    .body_mut()
+                                    .with_config()
+                                    .limit(2 * 1024 * 1024)
+                                    .read_to_string()
+                                    .unwrap_or_default();
+                                json!({ "status": status, "statusText": status_text, "body": text, "headers": hs, "url": url })
+                            }
                         }
                         Err(e) => json!({ "failed": true, "status": 0, "body": String::new(), "error": e.to_string() }),
                     };
@@ -2412,7 +2453,7 @@ impl App {
             // User scripts: their saved values, and the small favours they ask of the
             // shell. Any page can post these, so they are bounded and only while scripts
             // are on, never from a private tab.
-            "gmSet" | "gmDel" | "gmXhr" | "gmOpen" | "gmNote" if self.settings.scripts => {
+            "gmSet" | "gmDel" | "gmXhr" | "gmOpen" | "gmTabClose" | "gmNote" if self.settings.scripts => {
                 if self.tab(id).is_some_and(|t| !t.private) {
                     self.on_script(id, &m);
                 }
