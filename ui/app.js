@@ -725,11 +725,10 @@ function closeShield(focusPage) {
   if (S.overlay === 'shield-open') closeOverlay(focusPage);
 }
 function placePop() {
-  // The button sits next to Reload now, so the panel hangs under the address bar,
-  // where there is room for it.
-  const r = ($('#omni') || $('#shield')).getBoundingClientRect();
+  // Hung off the button itself, left edge to left edge, and nudged to stay on screen.
+  const r = $('#shield').getBoundingClientRect();
   pop.style.top = r.bottom + 8 + 'px';
-  pop.style.left = Math.max(8, Math.min(r.right - 320 + 6, innerWidth - 328)) + 'px';
+  pop.style.left = Math.max(8, Math.min(r.left, innerWidth - 328)) + 'px';
   cutOut(pop);
 }
 function renderPop() {
@@ -788,9 +787,10 @@ function closeScriptsPop(focusPage) {
   if (S.overlay === 'us-open') closeOverlay(focusPage);
 }
 function placeUsPop() {
+  // Right edge to right edge, since this button lives at the far end of the bar.
   const r = $('#userscripts').getBoundingClientRect();
   usPop.style.top = r.bottom + 8 + 'px';
-  usPop.style.left = Math.max(8, Math.min(r.right - 320 + 6, innerWidth - 328)) + 'px';
+  usPop.style.left = Math.max(8, Math.min(r.right - 320, innerWidth - 328)) + 'px';
   cutOut(usPop);
 }
 function renderScriptsPop() {

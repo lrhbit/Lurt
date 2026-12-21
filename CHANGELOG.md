@@ -2,6 +2,12 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.7.4] - 2026-12-21
+
+### Fixed
+
+- **The tracker panel hangs off the tracker button again.** Moving the button next to Reload had left its panel pinned to the right-hand end of the address bar, a window away from the thing that opened it.
+
 ## [1.7.3] - 2026-12-21
 
 ### Changed
