@@ -215,6 +215,8 @@ struct App {
     dl_push_at: Option<Instant>,
     /// A .user.js we fetched and are asking about: (url, source, what to show).
     pending_script: Option<(String, String, Value)>,
+    /// User-script failures already reported, so one broken script says so once.
+    script_fails: Vec<String>,
     /// The start page's picture once resolved, so a new tab or a restart costs nothing.
     start_bg: Option<String>,
 }
@@ -341,6 +343,7 @@ fn main() {
         pruned_at: None,
         translating: 0,
         pending_script: None,
+        script_fails: Vec::new(),
         start_bg: None,
         started: Instant::now(),
         quit: false,
@@ -2425,6 +2428,27 @@ impl App {
                 mark("page: DOM ready");
                 self.inject_page(id);
                 self.reveal(id);
+            }
+            // A user script threw on its way in. Said once per script and message: the
+            // alternative is either silence, which looks like the script is not there,
+            // or a toast on every page.
+            "scriptFail" => {
+                let script = m["script"].as_str().unwrap_or("");
+                let msg = m["msg"].as_str().unwrap_or("");
+                let key = script.to_string() + "\u{0}" + msg;
+                if !self.script_fails.iter().any(|k| k == &key) {
+                    if self.script_fails.len() < 100 {
+                        self.script_fails.push(key);
+                    }
+                    let head = msg.lines().next().unwrap_or("").trim();
+                    let head: String = head.chars().take(160).collect();
+                    let text = if self.settings.language == "zh" {
+                        format!("脚本「{script}」出错：{head}")
+                    } else {
+                        format!("The script {script} failed: {head}")
+                    };
+                    self.toast(&text);
+                }
             }
             // The page's own script has read itself for the simplified view.
             "reader" if self.settings.reader => self.reader_page(id, &m),

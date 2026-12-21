@@ -9,12 +9,24 @@
   };
   const values = __VALUES__;
   const res = __RES__;
+  const meta = __META__;
   const waiting = {};
   const menus = {};
   const listeners = {};
   // Tab-level storage: it lives as long as the page does, and never reaches disk.
   const tabStore = {};
   window.__lurtGm = {
+    // A script threw while it was starting. Say so where it can be seen: a script that
+    // dies on the first line otherwise just never appears.
+    fail(id, e) {
+      try {
+        console.error('[lurt script ' + id + ']', e);
+      } catch (_) {}
+      try {
+        const msg = (e && (e.stack || e.message)) || String(e);
+        post({ t: 'scriptFail', script: String(id), msg: String(msg).slice(0, 600) });
+      } catch (_) {}
+    },
     // An answer from Lurt to GM_xmlhttpRequest.
     reply(rid, res) {
       const fn = waiting[rid];
@@ -62,7 +74,14 @@
       };
       const g = {
         GM_info: {
-          script: { name: id, version: '', description: '', matches: [] },
+          script: {
+            name: (meta[id] && meta[id].name) || id,
+            namespace: (meta[id] && meta[id].namespace) || '',
+            version: (meta[id] && meta[id].version) || '',
+            description: (meta[id] && meta[id].desc) || '',
+            matches: (meta[id] && meta[id].matches) || [],
+            resources: (meta[id] && meta[id].resources) || [],
+          },
           scriptHandler: 'Lurt',
           scriptHandlerVersion: '1.6',
           version: '1.2',

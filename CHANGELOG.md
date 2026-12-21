@@ -2,6 +2,16 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.6.2] - 2026-12-21
+
+### Fixed
+
+- **A script that asks for `document-start` was handed the document before the parser had made a single node.** That is earlier than any script manager goes: `document.documentElement` and `document.body` could both still be null, so a script that touched either on its first line died there and left nothing on the page. The injection now waits for the root element and then runs — the same moment a manager's document-start gives a script.
+- `GM_info.script` answered with the file name and an empty version. Scripts put that version in request headers and compare it against the published one; a script that finds it empty can refuse to start, and one that sends it can be turned away by its server. It now carries the real `@name`, `@namespace`, `@version`, `@description`, the `@match` list and the `@resource` names.
+- A script whose `@require` library had not been downloaded was skipped whole — no code, no error, nothing on the page. It now runs without the missing library and says which one is missing in the console.
+- A script that throws while starting is now reported in a toast, once per script and message, carrying the first line of the error. Before, it went to a console nobody had open, which looks exactly like the script never being installed.
+- The same script could reach one document twice — once from the start-up preload, once from a later pass over every tab — and a script that builds a panel built it twice, or fought with itself. It now runs once per document, whichever way it arrives.
+
 ## [1.6.1] - 2026-12-21
 
 ### Fixed

@@ -18,6 +18,7 @@ pub struct Script {
     /// The file name without `.user.js`: the script's id everywhere.
     pub id: String,
     pub name: String,
+    pub namespace: String,
     pub version: String,
     pub desc: String,
     pub matches: Vec<String>,
@@ -43,6 +44,7 @@ fn parse(id: &str, src: &str) -> Script {
     let mut sc = Script {
         id: id.to_string(),
         name: id.to_string(),
+        namespace: String::new(),
         version: String::new(),
         desc: String::new(),
         matches: Vec::new(),
@@ -74,6 +76,7 @@ fn parse(id: &str, src: &str) -> Script {
             // The first @name wins: the others are per-language.
             "@name" if sc.name == id => sc.name = v.to_string(),
             "@version" => sc.version = v.to_string(),
+            "@namespace" => sc.namespace = v.to_string(),
             "@description" if sc.desc.is_empty() => sc.desc = v.to_string(),
             "@match" | "@include" => sc.matches.push(v.to_string()),
             "@require" => sc.requires.push(v.to_string()),
@@ -407,6 +410,7 @@ pub fn del_value(dir: &Path, id: &str, key: &str) {
 /// The bridge, with this page's values folded in.
 fn bridge(dir: &Path, stack: &[Script]) -> String {
     let mut res = serde_json::Map::new();
+    let mut meta = serde_json::Map::new();
     for sc in stack {
         let mut one = serde_json::Map::new();
         for (name, url) in &sc.resources {
@@ -419,10 +423,24 @@ fn bridge(dir: &Path, stack: &[Script]) -> String {
         if !one.is_empty() {
             res.insert(sc.id.clone(), Value::Object(one));
         }
+        // A script reads its own name, version and matches from GM_info, and some of
+        // them refuse to start without a version.
+        let mut m = serde_json::Map::new();
+        m.insert("name".into(), Value::String(sc.name.clone()));
+        m.insert("namespace".into(), Value::String(sc.namespace.clone()));
+        m.insert("version".into(), Value::String(sc.version.clone()));
+        m.insert("desc".into(), Value::String(sc.desc.clone()));
+        m.insert("matches".into(), json!(sc.matches));
+        m.insert(
+            "resources".into(),
+            json!(sc.resources.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>()),
+        );
+        meta.insert(sc.id.clone(), Value::Object(m));
     }
     include_str!("gm.js")
         .replace("__VALUES__", &read_values(dir).to_string())
         .replace("__RES__", &Value::Object(res).to_string())
+        .replace("__META__", &Value::Object(meta).to_string())
 }
 
 /// The scripts to run at `at` ("start" | "end" | "idle") on `url`, wrapped so one
@@ -435,11 +453,14 @@ pub fn injection(dir: &Path, off: &[String], url: &str, at: &str) -> String {
     if stack.is_empty() {
         return String::new();
     }
-    let mut js = String::from("(()=>{\n");
+    // AddScriptToExecuteOnDocumentCreated runs before the parser has made a single
+    // node, which is earlier than a manager's document-start: <html> may not exist yet,
+    // and a script that touches document.body there dies on its first line. Wait for the
+    // root, then run.
+    let mut js = String::from("(()=>{\nconst __lurtRun=()=>{\n");
     js.push_str(&bridge(dir, &stack));
     js.push('\n');
     for sc in &stack {
-        // A library that never arrived would leave the script in a half state: skip it.
         let mut libs = String::new();
         let mut complete = true;
         for url in &sc.requires {
@@ -451,20 +472,29 @@ pub fn injection(dir: &Path, off: &[String], url: &str, at: &str) -> String {
                 Err(_) => complete = false,
             }
         }
+        // A missing library is worth saying out loud, but not worth stopping for: most
+        // scripts only need it on a path they may never take.
         if !complete {
-            js.push_str(&format!("console.warn('[lurt script {}] a @require library is missing, so it was skipped');\n", json!(sc.id)));
-            continue;
+            js.push_str(&format!(
+                "console.warn('[lurt script {}] a @require library is missing');\n",
+                json!(sc.id)
+            ));
         }
         // `@noframes` is ours to honour: the initialisation script reaches every frame.
         let (open, close) = if sc.noframes { ("if(window.top===window.self){", "}") } else { ("", "") };
+        // Once per document, however many times the injection is asked for: the same
+        // script reaches a page both from its start-up preload and from a later pass.
         js.push_str(&format!(
-            "try{{{open}window.__lurtGm.api({});\n{}\n{}\n{close}}}catch(e){{console.error('[lurt script {}]',e)}}\n",
-            json!(sc.id),
-            libs,
-            sc.code,
-            sc.id
+            "try{{if(!window.__lurtRan)window.__lurtRan={{}};\nif(!window.__lurtRan[{id}]){{window.__lurtRan[{id}]=1;{open}window.__lurtGm.api({id});\n{libs}\n{code}\n{close}}}\n}}catch(e){{window.__lurtGm.fail({id},e)}}\n",
+            id = json!(sc.id),
+            open = open,
+            close = close,
+            libs = libs,
+            code = sc.code
         ));
     }
+    js.push_str("\n};\nif(document.documentElement){__lurtRun();return;}\n");
+    js.push_str("let __n=0;const __w=setInterval(()=>{if(document.documentElement||++__n>2000){clearInterval(__w);__lurtRun();}},0);\n");
     js.push_str("})();");
     js
 }
