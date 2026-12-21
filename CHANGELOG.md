@@ -2,6 +2,13 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.7.6] - 2026-12-21
+
+### Changed
+
+- **The simplified view now decides what an article is before it opens anything.** One rule — the box with the most text — called a chat log an article, so a conversation in 豆包 could be opened as one. Three checks now run on a click: the candidate body is scored for the shape of prose and for what an article never carries (action buttons on every paragraph, stamps, avatars, a column of short rows); the page as a whole is scored for the marks of an application (a composer, live regions, control chrome, a scrolling view inside an app shell); and the cleaned text must be mostly prose, not mostly links. A page that names its own article — `article`, `articleBody`, `og:type=article`, Article in JSON-LD — skips the second check, so a 公众号 piece or a published Notion page still reads.
+- The message on a page that fails those checks is now just "This page is not an article" / 「该页面非文章页」, rather than a sentence about missing text.
+
 ## [1.7.5] - 2026-12-21
 
 ### Changed

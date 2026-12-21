@@ -1879,11 +1879,7 @@ impl App {
         // pictures in it; a page that is not an article has nothing to put there, so it is
         // told so rather than rebuilt.
         if kind != "article" || body.is_empty() {
-            let msg = if zh {
-                "精简视图只整理文章页：这一页没有能留下来的正文"
-            } else {
-                "The simplified view is for articles: there is no body of text to keep on this page"
-            };
+            let msg = if zh { "该页面非文章页" } else { "This page is not an article" };
             self.toast(msg);
             return;
         }
