@@ -464,6 +464,10 @@ fn host_hits(pat: &str, host: &str) -> bool {
     if pat == "*" || pat.is_empty() {
         return true;
     }
+    // `scriptcat.tld` is ScriptCat's way of saying "any top-level domain".
+    if let Some(stem) = pat.strip_suffix(".tld") {
+        return glob(&format!("{stem}.*"), &host);
+    }
     if let Some(suf) = pat.strip_prefix("*.") {
         if suf.is_empty() {
             return true;
