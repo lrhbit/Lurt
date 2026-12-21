@@ -12,6 +12,8 @@
   const waiting = {};
   const menus = {};
   const listeners = {};
+  // Tab-level storage: it lives as long as the page does, and never reaches disk.
+  const tabStore = {};
   window.__lurtGm = {
     // An answer from Lurt to GM_xmlhttpRequest.
     reply(rid, res) {
@@ -62,13 +64,36 @@
         GM_info: {
           script: { name: id, version: '', description: '', matches: [] },
           scriptHandler: 'Lurt',
-          version: '1.0',
+          scriptHandlerVersion: '1.6',
+          version: '1.2',
         },
+        // The page's own window: Lurt runs scripts in it, so there is nothing hidden
+        // behind a wrapper to reach for.
+        unsafeWindow: window,
         GM_addStyle(css) {
           const s = document.createElement('style');
           s.textContent = String(css);
           (document.head || document.documentElement).appendChild(s);
           return s;
+        },
+        // GM_addElement(tag, attrs) or GM_addElement(parent, tag, attrs).
+        GM_addElement(a, b, c) {
+          const parent = c ? a : null;
+          const tag = c ? b : a;
+          const attrs = c ? c : b;
+          const el = document.createElement(String(tag));
+          if (attrs && typeof attrs === 'object') {
+            for (const [k, v] of Object.entries(attrs)) {
+              if (k === 'textContent') el.textContent = String(v);
+              else if (k === 'innerHTML') el.innerHTML = String(v);
+              else el.setAttribute(k, String(v));
+            }
+          }
+          const into = parent && typeof parent.appendChild === 'function'
+            ? parent
+            : document.head || document.documentElement;
+          into.appendChild(el);
+          return el;
         },
         GM_getValue(k, d) {
           k = String(k);
@@ -88,6 +113,20 @@
         },
         GM_listValues() {
           return Object.keys(vals);
+        },
+        // One object per tab, handed over as it is: a script keeps its own state there
+        // while the page lives, and it goes with the page.
+        GM_getTab(cb) {
+          const t = tabStore[id] || (tabStore[id] = {});
+          try {
+            if (typeof cb === 'function') cb(t);
+          } catch (e) {
+            console.error(e);
+          }
+          return t;
+        },
+        GM_saveTab(obj) {
+          if (obj && typeof obj === 'object') tabStore[id] = obj;
         },
         GM_registerMenuCommand(name, fn, cmd) {
           const key = String(cmd || name);

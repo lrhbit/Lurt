@@ -2,6 +2,16 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.6.1] - 2026-12-21
+
+### Fixed
+
+- Three of the user-script functions that scripts test for before they start were missing: `GM_getTab`, `GM_saveTab` and `unsafeWindow`. A script is entitled to give up when one of them is undefined, and the online-course helper does exactly that — it puts up a dialog saying this script handler is not supported and stops — so scripts that run fine under Tampermonkey or Scriptcat refused to run at all here. All three are now there, along with the full set such scripts check for. `unsafeWindow` is the page's own window, because scripts already run in it.
+
+### Added
+
+- `GM_addElement`, which several scripts use instead of building an element by hand.
+
 ## [1.6.0] - 2026-12-21
 
 ### Changed
