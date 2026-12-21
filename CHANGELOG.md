@@ -2,6 +2,15 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.5.9] - 2026-12-21
+
+### Added
+
+- **Simplified view (Beta)**, in Settings → Performance → Reading. With it on, a book button appears in the toolbar on websites. Pressing it reads the page once and then opens its article — or one of its videos — on an address of Lurt's own, `lurt-reader.localhost`. The site's document is gone by the time the new page is drawn, so its scripts, its layout work and its decoded pictures go with it; what is left is text, pictures by address and, for a video, the site's own player in a frame.
+- The reading happens in the page, which is why it works on every site without a list: the page's own script picks the article by paragraph weight, drops scripts, styles, menus and other chrome, and turns picture and link addresses absolute. Nothing is written to disk; the page waits in memory under its tab id and goes when the tab moves on.
+- For video, a page that serves its video at an address is played straight in Lurt's own page. A page that feeds its player in pieces (Media Source Extensions, most short-video sites) cannot hand out a working address, so Lurt says so rather than showing a dead player. Where the site offers an embeddable player — YouTube, Bilibili, Vimeo, Twitch, 腾讯视频, 优酷 — that player is embedded instead, in the same browser session, so you stay signed in.
+- The simplified page is off by default: it is a Beta, and it adds a button to the toolbar.
+
 ## [1.5.8] - 2026-12-21
 
 ### Fixed

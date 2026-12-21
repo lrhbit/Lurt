@@ -52,6 +52,7 @@ const P = {
   sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   soundOff: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  read: '<path d="M12 6.5C10.4 5.3 7.9 4.6 5 4.6v12.6c2.9 0 5.4.7 7 1.9 1.6-1.2 4.1-1.9 7-1.9V4.6c-2.9 0-5.4.7-7 1.9z"/><path d="M12 6.5v12.6"/>',
 };
 // The Lurt logo (assets/lurt.svg): two clear-glass bars crossing into an L.
 const LOGO = '<svg viewBox="0 0 100 100" aria-hidden="true"><defs> <linearGradient id="lg-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2230"/><stop offset="1" stop-color="#0e1219"/></linearGradient> <radialGradient id="lg-glow" cx=".3" cy=".22" r=".85"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset=".7" stop-color="#fff" stop-opacity="0"/></radialGradient> <linearGradient id="lg-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".7"/></linearGradient> <linearGradient id="lg-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".45" stop-color="#fff" stop-opacity=".15"/><stop offset="1" stop-color="#fff" stop-opacity=".45"/></linearGradient> </defs> <rect x="2" y="2" width="96" height="96" rx="26" fill="url(#lg-tile)"/> <rect x="2" y="2" width="96" height="96" rx="26" fill="url(#lg-glow)"/> <rect x="2.5" y="2.5" width="95" height="95" rx="25.5" fill="none" stroke="#fff" stroke-opacity=".14"/> <g transform="translate(18 18) scale(.64)"> <rect x="22" y="12" width="20" height="76" rx="10" fill="url(#lg-body)" fill-opacity=".22"/> <rect x="22.5" y="12.5" width="19" height="75" rx="9.5" fill="none" stroke="url(#lg-rim)" stroke-width="1.6"/> <rect x="22" y="68" width="62" height="20" rx="10" fill="url(#lg-body)" fill-opacity=".2"/> <rect x="22.5" y="68.5" width="61" height="19" rx="9.5" fill="none" stroke="url(#lg-rim)" stroke-width="1.6"/> </g></svg>';
@@ -81,6 +82,8 @@ function LOC() { return LANG === 'zh' ? 'zh-CN' : undefined; }
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const pretty = (u) => {
   if (!u) return '';
+  // Lurt's own reader: its address is plumbing, the page is what counts.
+  if (u.startsWith('https://lurt-reader.localhost')) return 'Simplified view';
   try {
     const x = new URL(u);
     if (x.protocol !== 'https:' && x.protocol !== 'http:') return u;
@@ -110,6 +113,7 @@ const H = {
     S.scriptsDir = m.scriptsDir || S.scriptsDir; S.scripts = m.scripts || S.scripts; S.menus = m.menus || S.menus;
     applyLook();
     renderExt();
+    renderRead();
     if (!document.activeElement?.closest('#settings, #side')) renderSettings();
     // Fetch the start page's picture now, not when you first open a tab, so it is ready.
     if (!S.bgSeen) { S.bgSeen = true; send({ t: 'startBg' }); }
@@ -369,10 +373,18 @@ $('#fwd').innerHTML = icon('fwd');
 $('#reload').innerHTML = icon('reload');
 $('#star').innerHTML = icon('star');
 $('#menu').innerHTML = icon('menu');
+$('#read').innerHTML = icon('read');
 $('#side-close').innerHTML = icon('x');
 $('#start-search .ic').innerHTML = icon('search');
 $('#shield').insertAdjacentHTML('afterbegin', icon('shield'));
 for (const b of document.querySelectorAll('#win button')) b.innerHTML = WIN[b.dataset.a];
+
+// The simplified view's button: on websites, when the Beta switch is on.
+function renderRead() {
+  const t = cur();
+  const on = !!S.settings?.reader && !!t && /^https?:/.test(t.url || '') && !t.editing && !t.private;
+  $('#read').style.display = on ? '' : 'none';
+}
 
 function renderBar() {
   const t = cur();
@@ -385,6 +397,7 @@ function renderBar() {
   lock.title = kind === 'lock' ? 'Secure connection' : kind === 'warn' ? 'Not secure: this site does not use HTTPS' : '';
   $('#star').style.display = t && t.url && !t.private ? '' : 'none';
   $('#star').classList.toggle('on', !!S.star);
+  renderRead();
   $('#win [data-a="max"]').innerHTML = S.max ? WIN.restore : WIN.max;
   $('#win [data-a="max"]').title = S.max ? 'Restore' : 'Maximize';
   document.documentElement.toggleAttribute('data-max', !!S.max);
@@ -419,6 +432,8 @@ function renderExt() {
 }
 $('#tr').insertAdjacentHTML('afterbegin', icon('translate'));
 $('#tr').onclick = () => toggleExt('tr');
+// Beta: hand the page to Lurt's own reader, which unloads the site's document.
+$('#read').onclick = () => send({ t: 'simplify' });
 
 // The small menu under the button. Like the volume mixer, it leaves the page live
 // around it, so you watch your choices take effect. Everything but "this page" is saved.
@@ -1770,6 +1785,9 @@ const SECTIONS = [
       { k: 'sleep_minutes', label: 'Sleep background tabs', desc: 'Frees memory; the tab reloads when you return', type: 'select', num: true, opts: [[0, 'Never'], [5, 'After 5 min'], [15, 'After 15 min'], [30, 'After 30 min'], [60, 'After 1 hour']] },
       { k: 'share_processes', label: 'Fewer processes', desc: 'Embedded frames from other sites (ads, payment and video embeds) share their page\'s process instead of one each. Uses less memory, with less isolation between sites. Applies after restarting Lurt.', type: 'toggle', kw: 'memory ram subframe processes site isolation' },
     ]],
+    ['Reading (Beta)', [
+      { k: 'reader', label: 'Simplified view (Beta)', desc: 'Adds a button to the toolbar on websites: it opens the page\'s article, or one of its videos, on an address of Lurt\'s own. The site\'s document is unloaded, so its memory goes with it. Articles work everywhere; video only where the site offers a player that can be embedded. Pages that feed their player in pieces cannot be carried over.', type: 'toggle', kw: 'reader simplify article reading mode memory ram video beta 精简 阅读' },
+    ]],
   ] },
   { id: 'mods', icon: 'code', title: 'Mods', groups: [
     ['Browser style', [{ k: 'ui_css', label: 'Custom CSS', desc: 'Applied live. Try: :root { --r: 22px }', type: 'code' }]],
@@ -2784,6 +2802,11 @@ const ZH = {
   'Import from browsers on this PC': '从本机浏览器导入',
   'Passwords & forms': '密码与表单',
   'Memory': '内存',
+  'Reading (Beta)': '阅读（Beta）',
+  'Simplified view (Beta)': '精简视图（Beta）',
+  'Simplified view': '精简视图',
+  "Adds a button to the toolbar on websites: it opens the page's article, or one of its videos, on an address of Lurt's own. The site's document is unloaded, so its memory goes with it. Articles work everywhere; video only where the site offers a player that can be embedded. Pages that feed their player in pieces cannot be carried over.":
+    '网站上会多一个按钮：把这一页的文章，或其中的视频，放到 Lurt 自己的地址上打开。原网站那一页被卸载，内存随之释放。文章模式处处可用；视频只在网站提供可嵌入播放器时可用，用分片喂播放器的页面搬不过来。',
   'Browser style': '浏览器样式',
   'Mods folder': '模组文件夹',
   'Paused sites': '已暂停的网站',

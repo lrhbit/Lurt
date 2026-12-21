@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{TITLE}}</title>
+<style>
+  :root {
+    --bg: #0f1318;
+    --fg: #e3e7ee;
+    --dim: #8d949f;
+    --line: #242a33;
+    --card: #161b22;
+    --mark: #7ab8ff;
+    --code: #1b212a;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #fdfdfc; --fg: #1b1e23; --dim: #6b7280; --line: #e4e6ea; --card: #f4f5f7; --mark: #0b62c4; --code: #f0f2f5; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 400 17.5px/1.75 "Segoe UI", -apple-system, "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+    overflow-wrap: break-word;
+  }
+  .top {
+    position: sticky; top: 0; z-index: 5;
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px max(16px, env(safe-area-inset-left));
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
+  .top button {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px;
+    background: transparent; color: var(--fg); font: inherit; cursor: pointer;
+  }
+  .top button:hover { background: var(--card); }
+  .top .site { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top .tag { margin-left: auto; color: var(--dim); white-space: nowrap; }
+  main { max-width: 44rem; margin: 0 auto; padding: 34px 22px 22vh; }
+  h1 { font-size: 1.72em; line-height: 1.3; margin: 0 0 10px; letter-spacing: -.012em; }
+  .note { color: var(--dim); font-size: 13.5px; margin: 0 0 26px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+  .body > *:first-child { margin-top: 0; }
+  .body p { margin: 0 0 1.1em; }
+  .body h2, .body h3, .body h4 { line-height: 1.35; margin: 1.9em 0 .6em; }
+  .body h2 { font-size: 1.35em; }
+  .body h3 { font-size: 1.16em; }
+  .body h4 { font-size: 1.02em; color: var(--dim); }
+  .body a { color: var(--mark); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--mark) 40%, transparent); }
+  .body a:hover { border-bottom-color: var(--mark); }
+  .body img, .body video { max-width: 100%; height: auto; border-radius: 10px; display: block; margin: 1.4em auto; }
+  .body figure { margin: 1.5em 0; }
+  .body figcaption { color: var(--dim); font-size: 13px; text-align: center; margin-top: 8px; }
+  .body blockquote { margin: 1.4em 0; padding: 2px 0 2px 18px; border-left: 3px solid var(--line); color: var(--dim); }
+  .body pre, .body code { font-family: "Cascadia Mono", Consolas, "SF Mono", monospace; font-size: .88em; }
+  .body pre { background: var(--code); padding: 14px 16px; border-radius: 10px; overflow: auto; line-height: 1.6; }
+  .body :not(pre) > code { background: var(--code); padding: .12em .38em; border-radius: 5px; }
+  .body ul, .body ol { padding-left: 1.4em; margin: 0 0 1.1em; }
+  .body li { margin: .32em 0; }
+  .body hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
+  .body table { width: 100%; border-collapse: collapse; font-size: .93em; margin: 1.4em 0; display: block; overflow-x: auto; }
+  .body th, .body td { border: 1px solid var(--line); padding: 8px 11px; text-align: left; }
+  .body th { background: var(--card); }
+  .body iframe { width: 100%; border: 0; }
+  .frame { margin: 1.6em 0; }
+  .frame iframe, .frame video { aspect-ratio: 16 / 9; width: 100%; height: auto; border-radius: 12px; background: #000; }
+  footer { max-width: 44rem; margin: 0 auto; padding: 0 22px 60px; color: var(--dim); font-size: 12.5px; }
+  @media print {
+    .top, footer { display: none; }
+    body { background: #fff; color: #000; }
+    main { max-width: none; padding: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="top">
+  <button id="back" type="button" title="Go back to the page you were on">&#8592; Back</button>
+  <span class="site">{{SITE}}</span>
+  <span class="tag">Simplified view</span>
+</div>
+<main>
+  <h1>{{TITLE}}</h1>
+  <p class="note">{{NOTE}}</p>
+  <div class="body">{{BODY}}</div>
+</main>
+<footer>Shown by Lurt's simplified view. The original page is still a Back away.</footer>
+<script>
+  document.getElementById('back').addEventListener('click', () => {
+    if (history.length > 1) history.back();
+  });
+</script>
+</body>
+</html>

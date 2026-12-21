@@ -22,7 +22,7 @@ use wry::{
     WebViewBuilderExtWindows, WebViewExtWindows,
 };
 
-use crate::{Ev, blocker::Shield, pdfedit, util};
+use crate::{Ev, blocker::Shield, pdfedit, reader, util};
 
 const CONTENT_JS: &str = include_str!("content.js");
 const VOLUME_JS: &str = include_str!("volume.js");
@@ -322,6 +322,13 @@ pub fn create(
             })
             .with_https_scheme(true);
     }
+    // The simplified view: a page Lurt builds for this tab and answers itself, so the
+    // site's own document never has to be kept around to show it.
+    builder = builder
+        .with_asynchronous_custom_protocol(reader::SCHEME.into(), move |_, request, responder| {
+            responder.respond(reader::serve(id, &request));
+        })
+        .with_https_scheme(true);
     let view = builder
         .with_additional_browser_args(ENGINE_ARGS.get().cloned().unwrap_or_default())
         .with_incognito(opts.private)
@@ -486,6 +493,10 @@ unsafe fn hook(
                 if !uri.starts_with("http") && !uri.starts_with("ws") {
                     return Ok(());
                 }
+                // Lurt's own pages are answered by Lurt, never filtered.
+                if reader::is_own(&uri) {
+                    return Ok(());
+                }
                 let mut s = PWSTR::null();
                 sender.Source(&mut s)?;
                 let source = take_pwstr(s);
@@ -530,6 +541,10 @@ unsafe fn hook(
                 if crate::userscripts::looks_like_script(&uri) {
                     args.SetCancel(true)?;
                     let _ = p.send_event(Ev::ScriptFound(id, uri));
+                    return Ok(());
+                }
+                // Nothing to clean or upgrade on Lurt's own pages.
+                if reader::is_own(&uri) {
                     return Ok(());
                 }
                 if !pv.strip && !pv.https {

@@ -215,7 +215,12 @@ pub fn host_of(u: &str) -> String {
 
 /// Pages that should not land in history.
 pub fn is_internal(u: &str) -> bool {
-    u.is_empty() || u.starts_with("about:") || u.starts_with("data:") || u.starts_with("edge:")
+    u.is_empty()
+        || u.starts_with("about:")
+        || u.starts_with("data:")
+        || u.starts_with("edge:")
+        // The simplified view's own address: not a place you visited.
+        || crate::reader::is_own(u)
 }
 
 #[cfg(test)]

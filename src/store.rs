@@ -81,6 +81,9 @@ pub struct Settings {
     /// Let cross-site iframes (ads, payment and video embeds) share their page's process
     /// instead of one process each. Less memory; applies after a restart.
     pub share_processes: bool,
+    /// Beta: the simplified view. A page's article, or one of its videos, opens in a page
+    /// of Lurt's own, and the original document (and the memory it held) is gone.
+    pub reader: bool,
     /// Extra CSS for the browser UI, edited in Settings.
     pub ui_css: String,
     /// Offer to save passwords you type into sites.
@@ -189,6 +192,7 @@ impl Default for Settings {
             exit_clear_cookies: false,
             sleep_minutes: 30,
             share_processes: true,
+            reader: false,
             ui_css: String::new(),
             save_passwords: true,
             autofill: true,

@@ -13,6 +13,7 @@ mod glass;
 mod importer;
 mod instance;
 mod pdfedit;
+mod reader;
 mod splash;
 mod startbg;
 mod shell;
@@ -113,6 +114,8 @@ pub enum Ev {
 const UI_HTML: &str = include_str!("../ui/index.html");
 const UI_CSS: &str = include_str!("../ui/style.css");
 const UI_JS: &str = include_str!("../ui/app.js");
+/// Reads a page for the simplified view; runs once, when asked.
+const READER_JS: &str = include_str!("reader.js");
 
 #[derive(Clone, Copy, PartialEq, Default)]
 struct Insets {
@@ -1189,6 +1192,7 @@ impl App {
         }
         let Some(i) = self.w.tabs.iter().position(|t| t.id == id) else { return };
         let t = self.w.tabs.remove(i);
+        reader::forget(id);
         self.remember_closed(&t);
         drop(t);
         if self.w.tabs.is_empty() && !self.others.is_empty() {
@@ -1785,6 +1789,117 @@ impl App {
         self.store.mods_dir().join("scripts")
     }
 
+    // ---- the simplified view ----------------------------------------------------
+
+    /// Read the active page for its simplified view. The page's own script does the
+    /// reading and posts back what it found (see `reader_page`).
+    fn simplify(&mut self) {
+        let id = self.w.active;
+        let Some(t) = self.tab(id).filter(|t| !t.editing && !t.private) else { return };
+        if reader::is_own(&t.url) {
+            self.toast("This is already the simplified view");
+            return;
+        }
+        if !(t.url.starts_with("http://") || t.url.starts_with("https://")) {
+            self.toast("Only websites can be simplified");
+            return;
+        }
+        let Some(v) = &t.view else {
+            self.toast("This tab is asleep: open it first");
+            return;
+        };
+        self.toast("Reading this page...");
+        let _ = v.evaluate_script(READER_JS);
+    }
+
+    /// The page's script came back: build Lurt's own page from it and go there.
+    fn reader_page(&mut self, id: u32, m: &Value) {
+        let Some(t) = self.tab(id) else { return };
+        let page = t.url.clone();
+        // Only a page you are actually on may build the view, and only a website.
+        if !(page.starts_with("http://") || page.starts_with("https://")) || reader::is_own(&page) {
+            return;
+        }
+        let kind = m["k"].as_str().unwrap_or("");
+        let title = m["title"].as_str().unwrap_or("").trim().to_string();
+        let body = m["body"].as_str().unwrap_or("");
+        let video = m["video"].as_str().unwrap_or("");
+        let site = match m["site"].as_str().unwrap_or("").trim() {
+            "" => util::host_of(&page),
+            s => s.to_string(),
+        };
+        let zh = self.settings.language == "zh";
+
+        let markup;
+        let note;
+        match kind {
+            "article" if !body.is_empty() => {
+                markup = body.to_string();
+                note = if zh {
+                    format!("来自 {site}。只留下文字和图片，原页面自己的排版、脚本和播放器都没有跟过来。")
+                } else {
+                    format!("From {site}. Words and pictures only: the page's own layout, scripts and players stayed behind.")
+                };
+            }
+            "video" => {
+                let source = if video.starts_with("https://") || video.starts_with("http://") {
+                    Some((reader::video(video), util::host_of(video)))
+                } else {
+                    reader::player(&page).map(|p| (reader::frame(&p), util::host_of(&p)))
+                };
+                let Some((player, from)) = source else {
+                    let msg = if zh {
+                        format!("{site} 的播放器不能搬到别的页面")
+                    } else {
+                        format!("{site}'s player can't be carried to another page")
+                    };
+                    self.toast(&msg);
+                    return;
+                };
+                markup = if body.is_empty() {
+                    player
+                } else {
+                    format!("{player}<div class=\"bodytext\">{body}</div>")
+                };
+                note = if zh {
+                    format!("播放器由 {from} 提供，走的是这个浏览器自己的会话，登录状态照旧。")
+                } else {
+                    format!("The player comes from {from}, in this browser's own session, so you stay signed in.")
+                };
+            }
+            "locked" => {
+                let msg = if zh {
+                    "这个页面用分片流喂播放器，播放器离不开原页面"
+                } else {
+                    "This page feeds its player in pieces: the player can't leave the page"
+                };
+                self.toast(msg);
+                return;
+            }
+            _ => {
+                let msg = if zh { "这一页没有能精简的内容" } else { "Nothing to simplify on this page" };
+                self.toast(msg);
+                return;
+            }
+        }
+
+        let doc = reader::Doc {
+            title: title.as_str(),
+            site: site.as_str(),
+            url: page.as_str(),
+            body: markup.as_str(),
+            note: note.as_str(),
+        };
+        reader::put(id, reader::page(&doc));
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
+        if id != self.w.active {
+            self.activate(id);
+        }
+        self.navigate(reader::url(id, nonce));
+    }
+
     /// Run the page's user scripts that wait for the document ("document-end", "document-idle").
     fn run_scripts(&self, id: u32) {
         if !self.settings.scripts {
@@ -1951,6 +2066,10 @@ impl App {
                 self.push_state();
             }
             Ev::Source(id, url) => {
+                // Away from the simplified view: its page has done its work.
+                if !reader::is_own(&url) {
+                    reader::forget(id);
+                }
                 // The editor's tab keeps showing the PDF's own address.
                 let Some(t) = self.tab_mut(id).filter(|t| !t.editing) else { return };
                 if t.url != url {
@@ -2257,6 +2376,8 @@ impl App {
                 self.inject_page(id);
                 self.reveal(id);
             }
+            // The page's own script has read itself for the simplified view.
+            "reader" if self.settings.reader => self.reader_page(id, &m),
             _ => {}
         }
     }
@@ -2463,6 +2584,7 @@ impl App {
             "shieldInfo" => self.send_shield_info(),
             "list" => self.send_list(&s("kind"), &s("q")),
             "startBg" => self.send_start_bg(),
+            "simplify" => self.simplify(),
             "suggest" => {
                 let q = s("q");
                 let private = self.tab(self.w.active).is_some_and(|t| t.private);
