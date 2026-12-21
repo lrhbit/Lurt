@@ -111,6 +111,7 @@ const H = {
   settings(m) {
     S.settings = m.s; S.backdrop = m.backdrop; S.shieldReady = m.shield; S.modsDir = m.modsDir;
     S.scriptsDir = m.scriptsDir || S.scriptsDir; S.scripts = m.scripts || S.scripts; S.menus = m.menus || S.menus;
+    renderScriptsBtn();
     applyLook();
     renderExt();
     renderRead();
@@ -377,6 +378,7 @@ $('#read').innerHTML = icon('read');
 $('#side-close').innerHTML = icon('x');
 $('#start-search .ic').innerHTML = icon('search');
 $('#shield').insertAdjacentHTML('afterbegin', icon('shield'));
+$('#userscripts').insertAdjacentHTML('afterbegin', icon('code'));
 for (const b of document.querySelectorAll('#win button')) b.innerHTML = WIN[b.dataset.a];
 
 // The simplified view's button: on websites, when the Beta switch is on.
@@ -539,6 +541,20 @@ function renderShield() {
     : S.allowed ? `Blocking paused on ${hostOf(t?.url || '')}`
     : `${count} blocked on this page`;
 }
+// How many scripts are on, at a glance, on the button that leads to them.
+function renderScriptsBtn() {
+  const b = $('#userscripts'); const n = $('#us-n'); if (!b || !n) return;
+  const list = S.scripts || [];
+  const on = S.settings?.scripts ? list.filter((x) => x.on).length : 0;
+  n.textContent = on > 9 ? '9+' : on || '';
+  n.classList.toggle('on', on > 0);
+  b.classList.toggle('off', !S.settings?.scripts || !list.length);
+  b.title = !S.settings?.scripts ? 'User scripts are off (Settings → Extensions)'
+    : !list.length ? 'User scripts — none installed'
+    : 'Manage user scripts';
+}
+renderScriptsBtn();
+
 $('#newtab').onclick = () => send({ t: 'key', k: 'ctrl+t' });
 $('#newtab').oncontextmenu = (e) => {
   e.preventDefault();
@@ -552,6 +568,8 @@ $('#fwd').onclick = () => send({ t: 'nav', a: 'forward' });
 $('#reload').onclick = () => send({ t: 'nav', a: 'reload' });
 $('#star').onclick = () => (S.overlay === 'star-open' ? closeStar(true) : openStar());
 $('#shield').onclick = () => (S.overlay === 'shield-open' ? closeShield() : openShield());
+// The scripts button is a door to the manager, not a panel of its own.
+$('#userscripts').onclick = () => (settingsOpen() ? closeSettings() : openSettings('extensions'));
 
 // ---- waking tab ------------------------------------------------------------
 // The tab's last picture, shrunk to a tiny image so blurring it is nearly free.
@@ -707,7 +725,9 @@ function closeShield(focusPage) {
   if (S.overlay === 'shield-open') closeOverlay(focusPage);
 }
 function placePop() {
-  const r = $('#shield').getBoundingClientRect();
+  // The button sits next to Reload now, so the panel hangs under the address bar,
+  // where there is room for it.
+  const r = ($('#omni') || $('#shield')).getBoundingClientRect();
   pop.style.top = r.bottom + 8 + 'px';
   pop.style.left = Math.max(8, Math.min(r.right - 320 + 6, innerWidth - 328)) + 'px';
   cutOut(pop);
@@ -2920,6 +2940,9 @@ const ZH = {
   'Scripts folder': '脚本目录',
   'Run again': '重新运行',
   'User scripts are off.': '用户脚本已关闭。',
+  'User scripts are off (Settings → Extensions)': '用户脚本已关闭（设置 → 扩展）',
+  'User scripts — none installed': '用户脚本 —— 还没有安装',
+  'Manage user scripts': '管理用户脚本',
   'Install this script?': '要安装这个脚本吗？',
   'Edit script': '编辑脚本',
   'Save': '保存',

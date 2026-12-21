@@ -1274,7 +1274,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lurt"
-version = "1.7.0"
+version = "1.7.1"
 dependencies = [
  "adblock",
  "base64 0.22.1",

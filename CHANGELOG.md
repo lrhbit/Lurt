@@ -2,6 +2,13 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.7.1] - 2026-12-21
+
+### Changed
+
+- **The tracker button sits next to Reload.** It belongs with the page — back, forward, reload, and what this page is letting through — and the panel it opens now hangs under the address bar, where there is room, instead of off the left edge of the window.
+- **A user scripts button has taken its old place**, at the right end of the address bar. It carries the number of scripts that are running, greys out when scripts are off or none are installed, and opens the manager in Settings — the same list, one click from the page, where each script has its own switch and its own editor.
+
 ## [1.7.0] - 2026-12-21
 
 ### The user script layer, rebuilt against what the managers actually do
