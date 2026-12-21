@@ -1683,9 +1683,11 @@ impl App {
                     if !active && back != opened {
                         self.activate(back);
                     }
-                    if let (Some(rid), Some(view)) = (str_of("rid"), self.tab(id).and_then(|t| t.view.clone())) {
+                    if let Some(rid) = str_of("rid") {
                         let js = format!("window.__lurtGm&&window.__lurtGm.tabOpened({}, {})", json!(rid), opened);
-                        let _ = view.evaluate_script(&js);
+                        if let Some(view) = self.tab(id).and_then(|t| t.view.as_ref()) {
+                            let _ = view.evaluate_script(&js);
+                        }
                     }
                 }
             }
