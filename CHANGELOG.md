@@ -2,6 +2,12 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.7.3] - 2026-12-21
+
+### Changed
+
+- **One line per script in the scripts panel.** The description is gone from the rows: a name, its version and its own switch are all a row carries now, so a script that lists twenty sites no longer pushes the ones below it out of reach.
+
 ## [1.7.2] - 2026-12-21
 
 ### Changed

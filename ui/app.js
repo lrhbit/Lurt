@@ -809,8 +809,7 @@ function renderScriptsPop() {
       const commands = mine.length
         ? `<div class="btns">${mine.map(([, cmd, name]) => `<button class="btn sm" data-menu="${esc(x.id)}\u0000${esc(cmd)}">${esc(name)}</button>`).join('')}</div>`
         : '';
-      return `<div class="set"><div class="lbl"><b>${esc(x.name)}${x.version ? ` <small>v${esc(x.version)}</small>` : ''}</b>` +
-        `<small>${esc(x.desc || (x.matches[0] || 'No @match, so it runs nowhere'))}</small>${commands}</div>` +
+      return `<div class="set"><div class="lbl"><b>${esc(x.name)}${x.version ? `<small>v${esc(x.version)}</small>` : ''}</b>${commands}</div>` +
         `<span class="row-btns"><button class="icon sm" data-edit="${esc(x.id)}" title="Edit">${icon('edit')}</button></span>` +
         `<span class="switch"><input type="checkbox" data-script="${esc(x.id)}" ${x.on ? 'checked' : ''} aria-label="${esc(x.name)}"><i></i></span></div>`;
     }).join('') + `</div>`;
