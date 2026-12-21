@@ -2,6 +2,12 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.7.2] - 2026-12-21
+
+### Changed
+
+- **The scripts button opens a panel of its own, not Settings.** It drops down under the address bar the way the tracker's panel does: one row per script with its own switch, an edit button, and any menu commands that script registered — so a page can be fixed without leaving it. New, Add, Folder and Run again sit along the foot. Settings still lists the same scripts; this is just the way in that stays on the page.
+
 ## [1.7.1] - 2026-12-21
 
 ### Changed

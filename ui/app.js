@@ -112,6 +112,7 @@ const H = {
     S.settings = m.s; S.backdrop = m.backdrop; S.shieldReady = m.shield; S.modsDir = m.modsDir;
     S.scriptsDir = m.scriptsDir || S.scriptsDir; S.scripts = m.scripts || S.scripts; S.menus = m.menus || S.menus;
     renderScriptsBtn();
+    if (S.overlay === 'us-open') renderScriptsPop();
     applyLook();
     renderExt();
     renderRead();
@@ -568,8 +569,7 @@ $('#fwd').onclick = () => send({ t: 'nav', a: 'forward' });
 $('#reload').onclick = () => send({ t: 'nav', a: 'reload' });
 $('#star').onclick = () => (S.overlay === 'star-open' ? closeStar(true) : openStar());
 $('#shield').onclick = () => (S.overlay === 'shield-open' ? closeShield() : openShield());
-// The scripts button is a door to the manager, not a panel of its own.
-$('#userscripts').onclick = () => (settingsOpen() ? closeSettings() : openSettings('extensions'));
+$('#userscripts').onclick = () => (S.overlay === 'us-open' ? closeScriptsPop(true) : openScriptsPop());
 
 // ---- waking tab ------------------------------------------------------------
 // The tab's last picture, shrunk to a tiny image so blurring it is nearly free.
@@ -772,13 +772,74 @@ pop.addEventListener('change', (e) => {
 pop.addEventListener('click', (e) => {
   if (e.target.closest('[data-a="settings"]')) { closeShield(false); if (S.panel !== 'trackers') togglePanel('trackers'); }
 });
+// ---- user scripts popover ---------------------------------------------------
+// The list itself, where the page is: a switch per script, and a way into it.
+const usPop = $('#us-pop');
+function openScriptsPop() {
+  if (settingsOpen()) return;
+  if (S.overlay === 'omni-open') box.blur();
+  if (S.overlay === 'bm-open') closeBmMenus();
+  if (S.overlay) closeOverlay(false);
+  usPop._hole = '';
+  openOverlay('us-open');
+  renderScriptsPop();
+}
+function closeScriptsPop(focusPage) {
+  if (S.overlay === 'us-open') closeOverlay(focusPage);
+}
+function placeUsPop() {
+  const r = $('#userscripts').getBoundingClientRect();
+  usPop.style.top = r.bottom + 8 + 'px';
+  usPop.style.left = Math.max(8, Math.min(r.right - 320 + 6, innerWidth - 328)) + 'px';
+  cutOut(usPop);
+}
+function renderScriptsPop() {
+  const list = S.scripts || [];
+  const on = S.settings?.scripts ? list.filter((x) => x.on).length : 0;
+  const head = `<div class="head">${icon('code')}<div style="min-width:0"><b>User scripts</b>` +
+    `<small>${!S.settings?.scripts ? 'Turned off' : !list.length ? 'None installed' : `${on} of ${list.length} running`}</small></div></div>`;
+  let body;
+  if (!S.settings?.scripts) {
+    body = `<div class="empty">User scripts are off. Turn them on in Settings → Extensions.</div>`;
+  } else if (!list.length) {
+    body = `<div class="empty">No scripts yet. Add a .user.js file, or drop one into the scripts folder.</div>`;
+  } else {
+    body = `<div class="blk">` + list.map((x) => {
+      const mine = (S.menus || []).filter(([sid]) => sid === x.id);
+      const commands = mine.length
+        ? `<div class="btns">${mine.map(([, cmd, name]) => `<button class="btn sm" data-menu="${esc(x.id)}\u0000${esc(cmd)}">${esc(name)}</button>`).join('')}</div>`
+        : '';
+      return `<div class="set"><div class="lbl"><b>${esc(x.name)}${x.version ? ` <small>v${esc(x.version)}</small>` : ''}</b>` +
+        `<small>${esc(x.desc || (x.matches[0] || 'No @match, so it runs nowhere'))}</small>${commands}</div>` +
+        `<span class="row-btns"><button class="icon sm" data-edit="${esc(x.id)}" title="Edit">${icon('edit')}</button></span>` +
+        `<span class="switch"><input type="checkbox" data-script="${esc(x.id)}" ${x.on ? 'checked' : ''} aria-label="${esc(x.name)}"><i></i></span></div>`;
+    }).join('') + `</div>`;
+  }
+  usPop.innerHTML = head + body +
+    `<div class="foot">` +
+    `<button data-act="scriptNew" title="New script">${icon('plus')}New</button>` +
+    `<button data-act="addScript" title="Add a script file">${icon('folder')}Add</button>` +
+    `<button data-act="openScripts" title="Scripts folder">${icon('folder')}Folder</button>` +
+    `<button data-act="reloadScripts" title="Run them again">${icon('refresh')}Run again</button></div>`;
+  placeUsPop();
+}
+// Toggles, edit, delete and the per-script menu commands all behave as in Settings.
+bindSettings(usPop, () => S.overlay === 'us-open', true);
+
 addEventListener('mousedown', (e) => {
   if (S.overlay === 'shield-open' && !pop.contains(e.target) && !$('#shield').contains(e.target)) closeShield(false);
 }, true);
+addEventListener('mousedown', (e) => {
+  if (S.overlay === 'us-open' && !usPop.contains(e.target) && !$('#userscripts').contains(e.target)) closeScriptsPop(false);
+}, true);
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && S.overlay === 'shield-open') { e.preventDefault(); closeShield(true); }
+  else if (e.key === 'Escape' && S.overlay === 'us-open') { e.preventDefault(); closeScriptsPop(true); }
 });
-addEventListener('resize', () => S.overlay === 'shield-open' && placePop());
+addEventListener('resize', () => {
+  if (S.overlay === 'shield-open') placePop();
+  else if (S.overlay === 'us-open') placeUsPop();
+});
 $('#menu').onclick = () => togglePanel(S.panel || S.lastPanel);
 $('#gear').innerHTML = icon('gear');
 $('#gear').onclick = () => (settingsOpen() ? closeSettings() : openSettings());
@@ -837,7 +898,7 @@ function cutOut(el) {
   if (el._hole !== key) { el._hole = key; send({ t: 'hole', r: hole }); }
 }
 // Panels that cut themselves out of the page instead of being drawn over a snapshot of it.
-const CUT_PANELS = ['shield-open', 'dl-open'];
+const CUT_PANELS = ['shield-open', 'dl-open', 'us-open'];
 const isCut = (cls) => CUT_PANELS.includes(cls);
 // Anything else drawn over the page (address suggestions, the bookmark popover, the
 // settings dialog) asks Rust to swap the live page for a blurred snapshot.
