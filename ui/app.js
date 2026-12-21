@@ -1866,7 +1866,7 @@ const SECTIONS = [
       { k: 'share_processes', label: 'Fewer processes', desc: 'Embedded frames from other sites (ads, payment and video embeds) share their page\'s process instead of one each. Uses less memory, with less isolation between sites. Applies after restarting Lurt.', type: 'toggle', kw: 'memory ram subframe processes site isolation' },
     ]],
     ['Reading (Beta)', [
-      { k: 'reader', label: 'Simplified view (Beta)', desc: 'Adds a button to the toolbar on websites. It opens the page on an address of Lurt\'s own and unloads the site\'s document, so its scripts, listeners and memory go with it. A page with an article shows the article; a video by address plays here; a site with an embeddable player is framed; any other page is carried over as it stands, with everything that runs left behind. A player fed in pieces cannot leave its page at all, so on those pages only the player is kept, where it is, which saves nothing.', type: 'toggle', kw: 'reader simplify article reading mode memory ram video beta 精简 阅读' },
+            { k: 'reader', label: 'Simplified view (Beta)', desc: 'Adds a button to the toolbar on websites. On an article page it opens the article on an address of Lurt\'s own and unloads the site\'s document, so its scripts, layouts and memory go with it. Articles only: any other page is left alone and says so, because there is nothing there to keep.', type: 'toggle', kw: 'reader simplify article reading mode memory ram beta 精简 阅读' },
     ]],
   ] },
   { id: 'mods', icon: 'code', title: 'Mods', groups: [
@@ -2885,8 +2885,8 @@ const ZH = {
   'Reading (Beta)': '阅读（Beta）',
   'Simplified view (Beta)': '精简视图（Beta）',
   'Simplified view': '精简视图',
-  'Adds a button to the toolbar on websites. It opens the page on an address of Lurt\'s own and unloads the site\'s document, so its scripts, listeners and memory go with it. A page with an article shows the article; a video by address plays here; a site with an embeddable player is framed; any other page is carried over as it stands, with everything that runs left behind. A player fed in pieces cannot leave its page at all, so on those pages only the player is kept, where it is, which saves nothing.':
-    '网站上会多一个按钮：把这一页放到 Lurt 自己的地址上打开，原网站的文档被卸载，脚本、事件和内存随之释放。有正文的显示正文，有直链视频的在这儿播，提供可嵌入播放器的用播放器，其余页面整页照搬、只把会跑的东西留下。用分片喂播放器的页面搬不动，这类页面只保留播放器本身、留在原处，这一点省不到内存。',
+  'Adds a button to the toolbar on websites. On an article page it opens the article on an address of Lurt\'s own and unloads the site\'s document, so its scripts, layouts and memory go with it. Articles only: any other page is left alone and says so, because there is nothing there to keep.':
+    '网站上会多一个按钮：遇到文章页，就把正文放到 Lurt 自己的地址上打开，原网站的文档被卸载，脚本、排版和内存随之释放。只做文章页，其余页面不动它，只提示一句没有正文可整理。',
   'Browser style': '浏览器样式',
   'Mods folder': '模组文件夹',
   'Paused sites': '已暂停的网站',

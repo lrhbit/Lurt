@@ -116,9 +116,6 @@ const UI_CSS: &str = include_str!("../ui/style.css");
 const UI_JS: &str = include_str!("../ui/app.js");
 /// Reads a page for the simplified view; runs once, when asked.
 const READER_JS: &str = include_str!("reader.js");
-/// The other half of the simplified view: for a player that cannot be carried, hide
-/// everything else in the page it is on.
-const FOCUS_JS: &str = include_str!("reader_focus.js");
 
 #[derive(Clone, Copy, PartialEq, Default)]
 struct Insets {
@@ -1872,108 +1869,30 @@ impl App {
         let kind = m["k"].as_str().unwrap_or("");
         let title = m["title"].as_str().unwrap_or("").trim().to_string();
         let body = m["body"].as_str().unwrap_or("");
-        let video = m["video"].as_str().unwrap_or("");
         let site = match m["site"].as_str().unwrap_or("").trim() {
             "" => util::host_of(&page),
             s => s.to_string(),
         };
         let zh = self.settings.language == "zh";
 
-        let markup;
-        let note;
-        match kind {
-            "article" if !body.is_empty() => {
-                markup = body.to_string();
-                note = if zh {
-                    format!("来自 {site}。只留下文字和图片，原页面自己的排版、脚本和播放器都没有跟过来。")
-                } else {
-                    format!("From {site}. Words and pictures only: the page's own layout, scripts and players stayed behind.")
-                };
-            }
-            "video" => {
-                let source = if video.starts_with("https://") || video.starts_with("http://") {
-                    Some((reader::video(video), util::host_of(video)))
-                } else {
-                    reader::player(&page).map(|p| (reader::frame(&p), util::host_of(&p)))
-                };
-                let (player, from) = match source {
-                    Some(pair) => pair,
-                    None => {
-                        // This site hands nothing over, so the player keeps the page and
-                        // everything around it goes instead.
-                        match self.tab(id).and_then(|t| t.view.as_ref()) {
-                            Some(view) => {
-                                let _ = view.evaluate_script(FOCUS_JS);
-                            }
-                            None => {
-                                let msg = if zh {
-                                    "这个标签睡着了，先把它打开"
-                                } else {
-                                    "This tab is asleep: open it first"
-                                };
-                                self.toast(&msg);
-                            }
-                        }
-                        return;
-                    }
-                };
-                markup = if body.is_empty() {
-                    player
-                } else {
-                    format!("{player}<div class=\"bodytext\">{body}</div>")
-                };
-                note = if zh {
-                    format!("播放器由 {from} 提供，走的是这个浏览器自己的会话，登录状态照旧。")
-                } else {
-                    format!("The player comes from {from}, in this browser's own session, so you stay signed in.")
-                };
-            }
-            // The page itself, with everything that runs left behind.
-            "snapshot" => {
-                if body.is_empty() || !reader::put(id, body.to_string()) {
-                    let msg = if zh { "这一页太大，装不进精简视图" } else { "This page is too big for the simplified view" };
-                    self.toast(&msg);
-                    return;
-                }
-                let nonce = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |d| d.as_millis() as u64);
-                if id != self.w.active {
-                    self.activate(id);
-                }
-                self.navigate(reader::url(id, nonce));
-                let msg = if zh {
-                    "整页照搬：它的脚本和事件都留在原页面了"
-                } else {
-                    "The page as it stands: its scripts and listeners stayed behind"
-                };
-                self.toast(msg);
-                return;
-            }
-            // A player that cannot move, shown alone in the page it is on.
-            "focused" => {
-                let again = m["again"].as_bool().unwrap_or(false);
-                let msg = if again {
-                    if zh { "已经只剩播放器了" } else { "Already the player alone" }
-                } else if zh {
-                    "只剩播放器。刷新这一页，其余的就都回来了。"
-                } else {
-                    "The player alone. Reload the page and the rest comes back."
-                };
-                self.toast(msg);
-                return;
-            }
-            "nofocus" => {
-                let msg = if zh { "这一页没有能单独看的播放器" } else { "No player on this page can be shown on its own" };
-                self.toast(msg);
-                return;
-            }
-            _ => {
-                let msg = if zh { "这一页没有能精简的内容" } else { "Nothing to simplify on this page" };
-                self.toast(msg);
-                return;
-            }
+        // Articles only. The view is a document of Lurt's own with the article's text and
+        // pictures in it; a page that is not an article has nothing to put there, so it is
+        // told so rather than rebuilt.
+        if kind != "article" || body.is_empty() {
+            let msg = if zh {
+                "精简视图只整理文章页：这一页没有能留下来的正文"
+            } else {
+                "The simplified view is for articles: there is no body of text to keep on this page"
+            };
+            self.toast(msg);
+            return;
         }
+        let markup = body.to_string();
+        let note = if zh {
+            format!("来自 {site}。只留下文字和图片，原页面自己的排版、脚本和播放器都没有跟过来。")
+        } else {
+            format!("From {site}. Words and pictures only: the page's own layout, scripts and players stayed behind.")
+        };
 
         let doc = reader::Doc {
             title: title.as_str(),

@@ -2,6 +2,16 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.7.5] - 2026-12-21
+
+### Changed
+
+- **The simplified view is for articles, and only articles.** A page is read for one body of prose — marked up as an article, or one box carrying the most paragraph text by a wide margin — and that is what the view opens. Every other page stays exactly where it is and says there is nothing to keep, instead of being rebuilt as a copy of itself.
+
+### Removed
+
+- The video and whole-page branches of the simplified view: carrying a player over by address, framing a site's own embed, and the fallback that copied a page as it stood. `reader_focus.js` goes with them — hiding everything but a player that cannot move was the last resort of the old design, and it saved no memory.
+
 ## [1.7.4] - 2026-12-21
 
 ### Fixed
