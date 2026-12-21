@@ -1786,7 +1786,7 @@ const SECTIONS = [
       { k: 'share_processes', label: 'Fewer processes', desc: 'Embedded frames from other sites (ads, payment and video embeds) share their page\'s process instead of one each. Uses less memory, with less isolation between sites. Applies after restarting Lurt.', type: 'toggle', kw: 'memory ram subframe processes site isolation' },
     ]],
     ['Reading (Beta)', [
-      { k: 'reader', label: 'Simplified view (Beta)', desc: 'Adds a button to the toolbar on websites: it opens the page\'s article, or one of its videos, on an address of Lurt\'s own. The site\'s document is unloaded, so its memory goes with it. Articles work everywhere; video only where the site offers a player that can be embedded. Pages that feed their player in pieces cannot be carried over.', type: 'toggle', kw: 'reader simplify article reading mode memory ram video beta 精简 阅读' },
+      { k: 'reader', label: 'Simplified view (Beta)', desc: 'Adds a button to the toolbar on websites. It opens the page on an address of Lurt\'s own and unloads the site\'s document, so its scripts, listeners and memory go with it. A page with an article shows the article; a video by address plays here; a site with an embeddable player is framed; any other page is carried over as it stands, with everything that runs left behind. A player fed in pieces cannot leave its page at all, so on those pages only the player is kept, where it is, which saves nothing.', type: 'toggle', kw: 'reader simplify article reading mode memory ram video beta 精简 阅读' },
     ]],
   ] },
   { id: 'mods', icon: 'code', title: 'Mods', groups: [
@@ -2805,8 +2805,8 @@ const ZH = {
   'Reading (Beta)': '阅读（Beta）',
   'Simplified view (Beta)': '精简视图（Beta）',
   'Simplified view': '精简视图',
-  "Adds a button to the toolbar on websites: it opens the page's article, or one of its videos, on an address of Lurt's own. The site's document is unloaded, so its memory goes with it. Articles work everywhere; video only where the site offers a player that can be embedded. Pages that feed their player in pieces cannot be carried over.":
-    '网站上会多一个按钮：把这一页的文章，或其中的视频，放到 Lurt 自己的地址上打开。原网站那一页被卸载，内存随之释放。文章模式处处可用；视频只在网站提供可嵌入播放器时可用，用分片喂播放器的页面搬不过来。',
+  'Adds a button to the toolbar on websites. It opens the page on an address of Lurt\'s own and unloads the site\'s document, so its scripts, listeners and memory go with it. A page with an article shows the article; a video by address plays here; a site with an embeddable player is framed; any other page is carried over as it stands, with everything that runs left behind. A player fed in pieces cannot leave its page at all, so on those pages only the player is kept, where it is, which saves nothing.':
+    '网站上会多一个按钮：把这一页放到 Lurt 自己的地址上打开，原网站的文档被卸载，脚本、事件和内存随之释放。有正文的显示正文，有直链视频的在这儿播，提供可嵌入播放器的用播放器，其余页面整页照搬、只把会跑的东西留下。用分片喂播放器的页面搬不动，这类页面只保留播放器本身、留在原处，这一点省不到内存。',
   'Browser style': '浏览器样式',
   'Mods folder': '模组文件夹',
   'Paused sites': '已暂停的网站',

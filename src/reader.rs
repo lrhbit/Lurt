@@ -16,7 +16,7 @@ pub const SCHEME: &str = "lurt-reader";
 /// The address every simplified page lives at.
 const ORIGIN: &str = "https://lurt-reader.localhost";
 /// The largest page kept for one tab.
-const LIMIT: usize = 3 * 1024 * 1024;
+const LIMIT: usize = 12 * 1024 * 1024;
 
 const SHELL: &str = include_str!("reader_page.html");
 
@@ -33,12 +33,14 @@ pub fn url(tab: u32, nonce: u64) -> String {
     format!("{ORIGIN}/?t={tab}&n={nonce}")
 }
 
-pub fn put(tab: u32, html: String) {
+/// Keep this tab's page. False when there is nothing to keep, or it is too big.
+pub fn put(tab: u32, html: String) -> bool {
     let bytes = html.into_bytes();
-    if bytes.len() > LIMIT {
-        return;
+    if bytes.is_empty() || bytes.len() > LIMIT {
+        return false;
     }
     PAGES.with(|p| p.borrow_mut().insert(tab, bytes));
+    true
 }
 
 pub fn forget(tab: u32) {

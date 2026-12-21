@@ -116,6 +116,9 @@ const UI_CSS: &str = include_str!("../ui/style.css");
 const UI_JS: &str = include_str!("../ui/app.js");
 /// Reads a page for the simplified view; runs once, when asked.
 const READER_JS: &str = include_str!("reader.js");
+/// The other half of the simplified view: for a player that cannot be carried, hide
+/// everything else in the page it is on.
+const FOCUS_JS: &str = include_str!("reader_focus.js");
 
 #[derive(Clone, Copy, PartialEq, Default)]
 struct Insets {
@@ -1847,14 +1850,26 @@ impl App {
                 } else {
                     reader::player(&page).map(|p| (reader::frame(&p), util::host_of(&p)))
                 };
-                let Some((player, from)) = source else {
-                    let msg = if zh {
-                        format!("{site} 的播放器不能搬到别的页面")
-                    } else {
-                        format!("{site}'s player can't be carried to another page")
-                    };
-                    self.toast(&msg);
-                    return;
+                let (player, from) = match source {
+                    Some(pair) => pair,
+                    None => {
+                        // This site hands nothing over, so the player keeps the page and
+                        // everything around it goes instead.
+                        match self.tab(id).and_then(|t| t.view.as_ref()) {
+                            Some(view) => {
+                                let _ = view.evaluate_script(FOCUS_JS);
+                            }
+                            None => {
+                                let msg = if zh {
+                                    "这个标签睡着了，先把它打开"
+                                } else {
+                                    "This tab is asleep: open it first"
+                                };
+                                self.toast(&msg);
+                            }
+                        }
+                        return;
+                    }
                 };
                 markup = if body.is_empty() {
                     player
@@ -1867,12 +1882,43 @@ impl App {
                     format!("The player comes from {from}, in this browser's own session, so you stay signed in.")
                 };
             }
-            "locked" => {
+            // The page itself, with everything that runs left behind.
+            "snapshot" => {
+                if body.is_empty() || !reader::put(id, body.to_string()) {
+                    let msg = if zh { "这一页太大，装不进精简视图" } else { "This page is too big for the simplified view" };
+                    self.toast(&msg);
+                    return;
+                }
+                let nonce = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_millis() as u64);
+                if id != self.w.active {
+                    self.activate(id);
+                }
+                self.navigate(reader::url(id, nonce));
                 let msg = if zh {
-                    "这个页面用分片流喂播放器，播放器离不开原页面"
+                    "整页照搬：它的脚本和事件都留在原页面了"
                 } else {
-                    "This page feeds its player in pieces: the player can't leave the page"
+                    "The page as it stands: its scripts and listeners stayed behind"
                 };
+                self.toast(msg);
+                return;
+            }
+            // A player that cannot move, shown alone in the page it is on.
+            "focused" => {
+                let again = m["again"].as_bool().unwrap_or(false);
+                let msg = if again {
+                    if zh { "已经只剩播放器了" } else { "Already the player alone" }
+                } else if zh {
+                    "只剩播放器。刷新这一页，其余的就都回来了。"
+                } else {
+                    "The player alone. Reload the page and the rest comes back."
+                };
+                self.toast(msg);
+                return;
+            }
+            "nofocus" => {
+                let msg = if zh { "这一页没有能单独看的播放器" } else { "No player on this page can be shown on its own" };
                 self.toast(msg);
                 return;
             }
@@ -1890,7 +1936,11 @@ impl App {
             body: markup.as_str(),
             note: note.as_str(),
         };
-        reader::put(id, reader::page(&doc));
+        if !reader::put(id, reader::page(&doc)) {
+            let msg = if zh { "这一页太大，装不进精简视图" } else { "This page is too big for the simplified view" };
+            self.toast(&msg);
+            return;
+        }
         let nonce = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as u64);

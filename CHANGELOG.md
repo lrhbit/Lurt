@@ -2,6 +2,14 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.6.0] - 2026-12-21
+
+### Changed
+
+- The simplified view now answers for every page instead of only for pages with an article in them. Which of four things you get is decided per page, not per site: a page with reading matter shows the article; a video served at an address plays in Lurt's own page; a site that offers an embeddable player gets that player in a frame; and any other page is carried over whole — its markup, its stylesheets, its pictures — with every script and every listener left behind. The last one is what makes it universal: a shop, a map, a tool, a photo gallery all come out the same way they went in, minus the JavaScript that was holding them.
+- A player that is fed in pieces (the short-video sites, and most sites that stream) still cannot be carried: nothing another document can open exists for it. Rather than say no, Lurt now keeps only the player and hides everything around it, in the page it is already on. That costs no memory — the page is still the page — so it is a reading aid, not a saving, and the note under the button says so. Reloading the page undoes it.
+- The page kept for a tab may now be up to 12 MB instead of 3, since a carried-over page is a whole document rather than an article. Nothing goes to disk.
+
 ## [1.5.9] - 2026-12-21
 
 ### Added

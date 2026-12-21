@@ -153,23 +153,76 @@
       return html;
     };
 
+    // ---- the whole page ---------------------------------------------------------
+    // For a page with no reading matter and no video that could be carried: keep the
+    // page's own shape and its stylesheets, drop everything that would run, and show it
+    // as a page of Lurt's own. The site's scripts, its event listeners and its JavaScript
+    // heap stay behind with the document.
+    const SNAP = 4000000;
+    const snapshot = () => {
+      const root = document.documentElement.cloneNode(true);
+      const gone = 'script,noscript,base,meta[http-equiv="refresh" i],link[rel="preload"],'
+        + 'link[rel="modulepreload"],link[rel="prefetch"],link[rel="dns-prefetch"],link[rel="preconnect"]';
+      for (const el of root.querySelectorAll(gone)) el.remove();
+      // A stylesheet by address still works: a link is not a cross-origin read, and the
+      // rules inside resolve their own relative addresses against the stylesheet.
+      for (const el of root.querySelectorAll('link[href]')) {
+        const h = abs(el.getAttribute('href') || '');
+        if (h) el.setAttribute('href', h); else el.remove();
+      }
+      // A player fed in pieces has nothing to play here, so it would be an empty box.
+      for (const el of root.querySelectorAll('video,audio')) el.remove();
+      for (const img of Array.from(root.querySelectorAll('img'))) {
+        let s = img.getAttribute('src') || '';
+        if (!s || /^(data|blob):/i.test(s)) {
+          s = img.getAttribute('data-src') || img.getAttribute('data-original') || img.getAttribute('data-lazy-src')
+            || img.getAttribute('data-actualsrc') || img.getAttribute('data-echo') || '';
+        }
+        const h = /^data:/i.test(s) ? s : abs(s);
+        if (h) img.setAttribute('src', h); else img.remove();
+        for (const at of ['srcset', 'sizes', 'loading', 'decoding']) img.removeAttribute(at);
+      }
+      for (const el of root.querySelectorAll('[src]')) {
+        const s = el.getAttribute('src') || '';
+        if (!s || /^(data|blob|about):/i.test(s)) continue;
+        const h = abs(s);
+        if (h) el.setAttribute('src', h);
+      }
+      for (const el of root.querySelectorAll('[href]')) {
+        const h = abs(el.getAttribute('href') || '');
+        if (h) el.setAttribute('href', h);
+      }
+      for (const el of root.querySelectorAll('[action]')) {
+        const h = abs(el.getAttribute('action') || '');
+        if (h) el.setAttribute('action', h);
+      }
+      // A page laid out in quirks mode would be laid out again in the other one.
+      const doctype = document.compatMode === 'BackCompat' ? '' : '<!doctype html>';
+      const page = doctype + root.outerHTML;
+      return page.length > SNAP ? '' : page;
+    };
+
     const html = article();
     const have = html.replace(/<[^>]*>/g, '').trim().length;
 
     // ---- which view fits ---------------------------------------------------------
+    // Every page gets one: an article, a player, or the page as it stands.
     const base = { title, site, url: location.href };
-    if (have >= ARTICLE || (have >= MINIMAL && !direct && !framed)) {
+    if (have >= ARTICLE || (have >= MINIMAL && !direct && !framed && !locked)) {
       send({ ...base, t: 'reader', k: 'article', body: html });
     } else if (direct) {
       send({ ...base, t: 'reader', k: 'video', video: direct, body: html });
     } else if (framed) {
       send({ ...base, t: 'reader', k: 'video', video: framed, body: html });
     } else if (locked) {
-      send({ ...base, t: 'reader', k: 'locked' });
-    } else if (have > 0) {
-      send({ ...base, t: 'reader', k: 'article', body: html });
+      // A player fed in pieces cannot be carried, but the site may still have an embed
+      // for this page; that is Lurt's call. Failing that, only the player is kept where
+      // it is.
+      send({ ...base, t: 'reader', k: 'video', video: '' });
     } else {
-      send({ ...base, t: 'reader', k: 'none' });
+      const page = snapshot();
+      if (page) send({ ...base, t: 'reader', k: 'snapshot', body: page });
+      else send({ ...base, t: 'reader', k: 'none' });
     }
   } catch (e) {
     try { window.ipc.postMessage(JSON.stringify({ t: 'reader', k: 'none' })); } catch (_) {}
