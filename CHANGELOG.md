@@ -2,6 +2,15 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.7.9] - 2026-12-22
+
+### Fixed
+
+- **Sites whose prose runs to about fifty characters a paragraph read again.** The detector judged paragraph length by a Latin yardstick: it wanted sixty characters, and a Chinese chapter that sets its paragraphs at fifty-two came back at three points against a needed four. The length that reads like prose now depends on the script the page is written in: forty characters and up in Chinese, Japanese or Korean, sixty elsewhere.
+- **"book_9887950" is a chapter, not a word.** The address test used word boundaries, and an underscore counts as part of a word, so every chapter on such sites missed the point it should have earned. The test is a plain substring now, and knows a few more words: novel, txt.
+- **A chapter's own paragraphs are no longer counted as a column of short rows.** That penalty was meant for feeds and message lists; it now skips paragraphs, lists and pictures, and only looks at what else the box holds.
+- **Navigation that sits inside the article is dropped.** A block of links ("more like this", a book list at the foot of a chapter) is removed when it is mostly links, and a block named for a widget is removed at any size when it is mostly links rather than only when it is small.
+
 ## [1.7.8] - 2026-12-22
 
 ### Changed

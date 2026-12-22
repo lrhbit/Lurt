@@ -42,6 +42,14 @@
       for (const s of c.querySelectorAll('script,style')) s.remove();
       return (c.textContent || '').trim().length;
     };
+    // Chinese, Japanese and Korean prose packs a paragraph into fewer characters than a
+    // Latin one, so the length that reads like prose is lower when the text is dense.
+    const dense = (el) => {
+      const t = text(el).slice(0, 3000);
+      if (!t) return false;
+      const han = t.match(/[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/g);
+      return (han ? han.length : 0) / t.length > 0.4;
+    };
     const mid = (ns) => {
       const v = ns.filter((n) => n > 0).sort((a, b) => a - b);
       return v.length ? v[v.length >> 1] : 0;
@@ -138,27 +146,35 @@
     const score = (el, strong, sem) => {
       let s = 0;
       const sh = shape(el);
+      // What counts as a paragraph, and as prose, in this script.
+      const para = dense(el) ? 40 : 60;
+      const prose = dense(el) ? 34 : 45;
       // The page said outright that this is an article: believe it, and let the shape of
       // the prose decide the rest.
       if (sem) s += 2;
       // A box named as a content region, or prose shaped like one: paragraphs of some
       // length, or lines the box breaks itself.
       if (strong) s += 3;
-      else if (sh.ps.length >= 4 && sh.median >= 60) s += 2;
+      else if (sh.ps.length >= 4 && sh.median >= para) s += 2;
       else if (sh.brs >= 6 && sh.median >= 12) s += 2;
       else if (sh.blocks === 1) s += 2;
       if (headingBefore(el)) s += 1;
       if (sh.blocks >= 2) s += 1;
-      if (sh.median >= 45) s += 1;
+      if (sh.median >= prose) s += 1;
       if (sh.total >= (document.body.textContent || '').length * 0.25) s += 1;
-      if (/\/(article|post|news|story|blog|docs?|wiki|detail|chapter|book|read)\b/i.test(location.pathname)) s += 1;
+      // Not \b: "book_9887950" is a chapter, and "_" would break a word boundary.
+      if (/\/(article|post|news|story|blog|docs|wiki|detail|chapter|book|read|novel|txt)/i.test(location.pathname)) s += 1;
       // Against: buttons on the prose, stamps, an avatar wall, a column of short rows.
       if (el.querySelectorAll('button,[role="button"]').length >= 10) s -= 3;
       if (stamps(el) >= 8) s -= 1;
       if (small(el) >= 3) s -= 1;
       // Rows, not line breaks: a chapter broken by <br> is one column of prose, not a
       // list of short messages.
-      const kids = Array.from(el.children).filter((k) => !/^(BR|HR)$/.test(k.tagName)).map(len);
+      // Paragraphs, lists and pictures are the article itself; only the other children
+      // could be a column of short rows.
+      const kids = Array.from(el.children)
+        .filter((k) => !/^(BR|HR|P|PRE|BLOCKQUOTE|LI|UL|OL|DL|IMG|FIGURE|TABLE|H[1-6])$/.test(k.tagName))
+        .map(len);
       if (kids.length >= 20 && mid(kids) < 120) s -= 2;
       return s;
     };
@@ -234,14 +250,32 @@
     };
 
     const DROP = 'script,style,noscript,link,meta,iframe,object,embed,canvas,svg,video,audio,form,input,button,select,textarea,nav,aside,footer,header,menu,dialog,[role="navigation"],[role="banner"],[role="complementary"],[role="dialog"],[aria-modal="true"]';
-    const JUNK = /(^|[-_ ])(share|sharing|social|related|recommend|comment|advert|ads|banner|promo|subscribe|newsletter|cookie|consent|popup|modal|sidebar|breadcrumb|pager|pagination|toolbar|breadcrumbs)([-_ ]|$)/i;
+    const JUNK = /(^|[-_ ])(share|sharing|social|related|recommend|comment|advert|ads|banner|promo|subscribe|newsletter|cookie|consent|popup|modal|sidebar|breadcrumb|pager|pagination|toolbar|breadcrumbs|book_?list|tuijian)([-_ ]|$)/i;
 
     const clean = (root) => {
       const c = root.cloneNode(true);
       for (const el of c.querySelectorAll(DROP)) el.remove();
+      // A box named for a widget: small ones are always noise, and a big one only when
+      // it is mostly links - a "more like this" list, not the article's own paragraphs.
+      const share = (el) => {
+        const t = len(el);
+        if (!t) return 0;
+        let links = 0;
+        for (const a of el.querySelectorAll('a')) links += len(a);
+        return links / t;
+      };
       for (const el of Array.from(c.querySelectorAll('[class],[id]'))) {
-        // Only small boxes: a real article can carry a class that happens to say "ad".
-        if (JUNK.test((el.getAttribute('class') || '') + ' ' + (el.id || '')) && len(el) < 300) el.remove();
+        if (!JUNK.test((el.getAttribute('class') || '') + ' ' + (el.id || ''))) continue;
+        if (len(el) < 300 || share(el) > 0.5) el.remove();
+      }
+      // A block that is mostly links is navigation that happened to sit in the article:
+      // the "more like this" list at the foot of a chapter, a tag cloud, a share bar.
+      for (const el of Array.from(c.querySelectorAll('div,section,ul,ol,li,p,dl,table'))) {
+        const t = len(el);
+        if (t < 80) continue;
+        let links = 0;
+        for (const a of el.querySelectorAll('a')) links += len(a);
+        if (links / t > 0.6) el.remove();
       }
       for (const img of Array.from(c.querySelectorAll('img'))) {
         const alt = img.getAttribute('alt') || '';
