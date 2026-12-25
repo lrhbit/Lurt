@@ -2,6 +2,13 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.8.3] - 2026-12-25
+
+### Changed
+
+- Ruffle now rides in as an unpacked WebView2 extension instead of a self-hosted script injected over Lurt's own scheme. The bundled Ruffle core is extracted to the profile's `extensions` folder at startup and side-loaded through the WebView2 profile; the extension injects the emulator before the page's own scripts run, so a page CSP no longer stands in the way of the engine.
+- The 4399 fallback that swaps the game frame for a "Flash unsupported" notice is suppressed from the extension side.
+
 ## [1.8.2] - 2026-12-25
 
 ### Fixed

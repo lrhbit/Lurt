@@ -22,7 +22,7 @@ use wry::{
     WebViewBuilderExtWindows, WebViewExtWindows,
 };
 
-use crate::{Ev, blocker::Shield, pdfedit, reader, ruffle, util};
+use crate::{Ev, blocker::Shield, pdfedit, reader, store::Store, ruffle, util};
 
 const CONTENT_JS: &str = include_str!("content.js");
 const VOLUME_JS: &str = include_str!("volume.js");
@@ -119,6 +119,8 @@ pub struct ViewOpts<'a> {
     pub preload: &'a str,
     /// Open the PDF editor on `url` instead of loading it.
     pub edit: bool,
+    /// Side-load the bundled Ruffle extension so old Flash embeds are emulated.
+    pub ruffle: bool,
     /// The UI language, so the PDF editor's own page can speak it too.
     pub ui_lang: &'a str,
 }
@@ -328,10 +330,18 @@ pub fn create(
         .with_asynchronous_custom_protocol(reader::SCHEME.into(), move |_, request, responder| {
             responder.respond(reader::serve(id, &request));
         })
-        .with_asynchronous_custom_protocol(ruffle::SCHEME.into(), move |_, request, responder| {
-            responder.respond(ruffle::serve(&request));
-        })
         .with_https_scheme(true);
+
+    // Ruffle rides in as an unpacked extension; it is only added when the setting
+    // is on, and the extension folder was extracted at startup.
+    if opts.ruffle {
+        let ext = ruffle::ext_parent(&Store::data_dir());
+        if ext.join("ruffle").exists() {
+            builder = builder
+                .with_browser_extensions_enabled(true)
+                .with_extensions_path(ext);
+        }
+    }
     let view = builder
         .with_additional_browser_args(ENGINE_ARGS.get().cloned().unwrap_or_default())
         .with_incognito(opts.private)

@@ -312,6 +312,7 @@ fn main() {
     }
 
     tabs::write_engine_prefs(&Store::webview_dir(), &settings);
+    let _ = ruffle::extract(&store.dir);
     let mut ctx = WebContext::new(Some(Store::webview_dir()));
     let chrome = chrome_view(&window, &mut ctx, &proxy, &settings, 1).expect("WebView2 runtime");
     mark("UI webview created (WebView2 engine up)");
@@ -966,10 +967,6 @@ impl App {
         // The editor is Lurt's own page: nothing to hide from it.
         let script = (!edit).then(|| {
             let mut js = privacy::page_script(s.gpc, s.fingerprint, self.seed).unwrap_or_default();
-            // The player rides the page, so it never comes onto a page Lurt built itself.
-            if !reader::is_own(&url) {
-                js.push_str(&ruffle::loader(s.ruffle));
-            }
             js
         });
         // User scripts that ask for document-start go in through a script of their own,
@@ -983,7 +980,7 @@ impl App {
             id,
             ViewOpts {
                 url: &url, bounds: vp, visible: false, theme, private, zoom: s.page_zoom, script, edit,
-                preload: &start_src, ui_lang: &s.language,
+                ruffle: s.ruffle, preload: &start_src, ui_lang: &s.language,
             },
             &mut self.ctx,
             &self.w.window,

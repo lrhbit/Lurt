@@ -1,78 +1,62 @@
-//! Ruffle: the self-hosted Flash player, served from Lurt's own origin.
+//! Ruffle: an unpacked WebView2 extension that emulates Flash, extracted to the
+//! profile's `extensions` folder and side-loaded through WebView2's profile.
 //!
-//! ruffle.js and its WebAssembly core ride in the binary. A page asks Lurt for
-//! them on our own scheme; the player then resolves its wasm relative to our
-//! address, so the Flash content keeps the page's own origin and no third-party
-//! server is asked for the engine. The player polyfills whatever Flash embed the
-//! page already has: `<embed>`, `<object>`, `<iframe>` to a `.swf`.
+//! WebView2 has no Flash plugin, so old `<embed>`/`<object>` SWF elements draw
+//! the "unsupported plugin" placeholder. Ruffle is a WASM-based Flash emulator:
+//! its core ships as an unpacked extension, which the browser injects into pages
+//! before the site's own scripts run. The extension replaces the old Flash
+//! embeds with its own player and renders the SWF on canvas/WebGL.
 
-use std::borrow::Cow;
-
-use wry::http::{Request, Response};
-
-pub const SCHEME: &str = "lurt-ruffle";
+use std::fs;
+use std::path::{Path, PathBuf};
 
 const JS: &str = include_str!("../assets/ruffle/ruffle.js");
-const WASM: &[u8] = include_bytes!("../assets/ruffle/ruffle_web_bg.QDRSAAAZ.wasm");
-const WASM_NAME: &str = "ruffle_web_bg.QDRSAAAZ.wasm";
-// Vanilla module: used when the browser lacks the WASM extensions the standard
-// build needs. Ruffle switches to it on its own; we have to ship it too.
-const WASM_MVP: &[u8] = include_bytes!("../assets/ruffle/ruffle_web-wasm_mvp_bg.UMWKJ7EM.wasm");
-const WASM_MVP_NAME: &str = "ruffle_web-wasm_mvp_bg.UMWKJ7EM.wasm";
+const WASM: &[u8] = include_bytes!("../assets/ruffle/ruffle_web_bg.wasm");
+// Vanilla module: used when the runtime lacks the WASM extensions the standard
+// build needs. Ruffle switches to it on its own; we ship it too.
+const WASM_MVP: &[u8] = include_bytes!("../assets/ruffle/ruffle_web-wasm_mvp_bg.wasm");
+const MANIFEST: &str = include_str!("../assets/ruffle/ext/manifest.json");
+const LOADER: &str = include_str!("../assets/ruffle/ext/loader.js");
+const SITE_4399: &str = include_str!("../assets/ruffle/ext/site4399.js");
 
-/// The address the player lives at.
-pub fn is_own(address: &str) -> bool {
-    address.starts_with("https://lurt-ruffle.localhost")
+/// Extension layout version. Bump it whenever the bundled core or scripts change
+/// so an extracted copy from an older build is refreshed on the next launch.
+const STAMP: &str = "ruffle-1.8.3";
+
+/// Folder that holds one unpacked extension per subfolder (`extensions/ruffle`).
+pub fn ext_parent(data_dir: &Path) -> PathBuf {
+    data_dir.join("extensions")
 }
 
-/// Answer a request for the player. Unknown paths get 404; the player only
-/// ever asks for its own two files.
-pub fn serve(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
-    let path = request.uri().path();
-    if path == "/ruffle.js" || path.ends_with("/ruffle.js") {
-        return reply("application/javascript; charset=utf-8", JS.as_bytes());
+/// Extract the bundled extension to `<data>/extensions/ruffle`. Runs once at
+/// startup, before any webview is built. Returns the parent folder the builder
+/// side-loads extensions from, or `None` if the files could not be written.
+pub fn extract(data_dir: &Path) -> Option<PathBuf> {
+    let parent = ext_parent(data_dir);
+    let ext = parent.join("ruffle");
+    let stamp = ext.join("stamp");
+    if fs::read_to_string(&stamp).ok().as_deref() == Some(STAMP) {
+        return Some(parent);
     }
-    if path.ends_with(WASM_NAME) {
-        return reply("application/wasm", WASM);
-    }
-    if path.ends_with(WASM_MVP_NAME) {
-        return reply("application/wasm", WASM_MVP);
-    }
-    Response::builder()
-        .status(404)
-        .body(Cow::Owned(Vec::new()))
-        .unwrap_or_default()
-}
 
-fn reply(kind: &'static str, body: &'static [u8]) -> Response<Cow<'static, [u8]>> {
-    Response::builder()
-        .status(200)
-        .header("Content-Type", kind)
-        .header("Access-Control-Allow-Origin", "*")
-        .body(Cow::Borrowed(body))
-        .unwrap_or_default()
-}
-
-/// The document-start script that loads the player onto a web page. Empty when
-/// the setting is off, so a switched-off tab never asks for the engine at all.
-///
-/// Old Flash-era sites gate the game behind their own checks before Ruffle
-/// ever sees the embed: they sniff the UA for Edge/Edg, or call a `checkflash()`
-/// method the SWF exposes through ExternalInterface. The preamble fakes just
-/// enough of that old environment for the checks to pass; `favorFlash: false`
-/// tells Ruffle to polyfill even if it thinks a real Flash plugin exists, and
-/// the player then replaces the real embed.
-pub fn loader(on: bool) -> String {
-    if !on {
-        return String::new();
+    let dist = ext.join("dist");
+    if fs::create_dir_all(&dist).is_err() {
+        return None;
     }
-    "\
-(()=>{try{\
-try{var ua=navigator.userAgent.replace(/\\bEdge\\/[\\d.]+/i,'').replace(/\\bEdg\\/[\\d.]+/i,'').replace(/\\s+/g,' ').trim();Object.defineProperty(navigator,'userAgent',{get:function(){return ua},configurable:true});}catch(e){}\
-try{var av=navigator.appVersion.replace(/\\bEdge\\/[\\d.]+/i,'').replace(/\\bEdg\\/[\\d.]+/i,'');Object.defineProperty(navigator,'appVersion',{get:function(){return av},configurable:true});}catch(e){}\
-try{HTMLEmbedElement.prototype.checkflash=function(){return 1};HTMLObjectElement.prototype.checkflash=function(){return 1};}catch(e){}\
-window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config=Object.assign(window.RufflePlayer.config||{},{autoplay:\"on\",unmuteOverlay:\"hidden\",splashScreen:\"hide\",favorFlash:false});\
-var s=document.createElement(\"script\");s.src=\"https://lurt-ruffle.localhost/ruffle.js\";(document.head||document.documentElement).appendChild(s);\
-}catch(e){}})();"
-        .into()
+
+    let files: Vec<(PathBuf, &[u8])> = vec![
+        (ext.join("manifest.json"), MANIFEST.as_bytes()),
+        (ext.join("loader.js"), LOADER.as_bytes()),
+        (ext.join("site4399.js"), SITE_4399.as_bytes()),
+        (dist.join("ruffle.js"), JS.as_bytes()),
+        (dist.join("ruffle_web_bg.wasm"), WASM),
+        (dist.join("ruffle_web-wasm_mvp_bg.wasm"), WASM_MVP),
+    ];
+    for (path, body) in &files {
+        if fs::write(path, body).is_err() {
+            return None;
+        }
+    }
+    let _ = fs::write(stamp, STAMP);
+    Some(parent)
 }
