@@ -48,9 +48,26 @@ fn reply(kind: &'static str, body: &'static [u8]) -> Response<Cow<'static, [u8]>
 
 /// The document-start script that loads the player onto a web page. Empty when
 /// the setting is off, so a switched-off tab never asks for the engine at all.
+///
+/// Old Flash-era sites gate the game behind their own capability checks before
+/// Ruffle ever gets to see the embed: they sniff the UA for Edge/Edg, look up
+/// a `Shockwave Flash` plugin / mime entry, or call a `checkflash()` method the
+/// SWF exposes through ExternalInterface. None of those exist in a modern
+/// WebView2, so the site swaps the game frame for a "no Flash" notice. The
+/// preamble below fakes just enough of the old Flash environment for those
+/// checks to pass; the player polyfills the real embed after that.
 pub fn loader(on: bool) -> String {
     if !on {
         return String::new();
     }
-    "(()=>{try{if(window.RufflePlayer)return;window.RufflePlayer=window.RufflePlayer||{};Object.assign(window.RufflePlayer.config,{autoplay:\"on\",unmuteOverlay:\"hidden\",splashScreen:\"hide\"});var s=document.createElement(\"script\");s.src=\"https://lurt-ruffle.localhost/ruffle.js\";(document.head||document.documentElement).appendChild(s);}catch(e){}})();".into()
+    "\
+(()=>{try{\
+try{var ua=navigator.userAgent.replace(/\\bEdge\\/[\\d.]+/i,'').replace(/\\bEdg\\/[\\d.]+/i,'').replace(/\\s+/g,' ').trim();Object.defineProperty(navigator,'userAgent',{get:function(){return ua},configurable:true});}catch(e){}\
+try{var av=navigator.appVersion.replace(/\\bEdge\\/[\\d.]+/i,'').replace(/\\bEdg\\/[\\d.]+/i,'');Object.defineProperty(navigator,'appVersion',{get:function(){return av},configurable:true});}catch(e){}\
+var swf=null;\
+try{if(!navigator.plugins['Shockwave Flash']){swf={name:'Shockwave Flash',filename:'NPSWF32.dll',description:'Shockwave Flash 34.0.0.277',length:1};Object.defineProperty(navigator.plugins,'Shockwave Flash',{value:swf,configurable:true});var mime={type:'application/x-shockwave-flash',suffixes:'swf',description:'Shockwave Flash',enabledPlugin:swf};Object.defineProperty(navigator.plugins,'application/x-shockwave-flash',{value:mime,configurable:true});Object.defineProperty(navigator.mimeTypes,'application/x-shockwave-flash',{value:mime,configurable:true});}}catch(e){}\
+try{HTMLEmbedElement.prototype.checkflash=function(){return 1};HTMLObjectElement.prototype.checkflash=function(){return 1};}catch(e){}\
+if(window.RufflePlayer)return;window.RufflePlayer=window.RufflePlayer||{};Object.assign(window.RufflePlayer.config,{autoplay:\"on\",unmuteOverlay:\"hidden\",splashScreen:\"hide\"});var s=document.createElement(\"script\");s.src=\"https://lurt-ruffle.localhost/ruffle.js\";(document.head||document.documentElement).appendChild(s);\
+}catch(e){}})();"
+        .into()
 }

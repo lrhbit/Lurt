@@ -2,6 +2,12 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.8.1] - 2026-12-25
+
+### Fixed
+
+- Legacy Flash sites that gate the game behind their own capability checks no longer swap the game frame for a "no Flash" notice. The document-start shim now also strips the Edge/Edg token from the UA string, exposes a `Shockwave Flash` plugin and its mime type, and gives `<embed>`/`<object>` a `checkflash()` method, so the old detection passes before Ruffle takes over the real embed.
+
 ## [1.8.0] - 2026-12-25
 
 ### Added
