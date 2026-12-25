@@ -15,6 +15,10 @@ pub const SCHEME: &str = "lurt-ruffle";
 const JS: &str = include_str!("../assets/ruffle/ruffle.js");
 const WASM: &[u8] = include_bytes!("../assets/ruffle/ruffle_web_bg.QDRSAAAZ.wasm");
 const WASM_NAME: &str = "ruffle_web_bg.QDRSAAAZ.wasm";
+// Vanilla module: used when the browser lacks the WASM extensions the standard
+// build needs. Ruffle switches to it on its own; we have to ship it too.
+const WASM_MVP: &[u8] = include_bytes!("../assets/ruffle/ruffle_web-wasm_mvp_bg.UMWKJ7EM.wasm");
+const WASM_MVP_NAME: &str = "ruffle_web-wasm_mvp_bg.UMWKJ7EM.wasm";
 
 /// The address the player lives at.
 pub fn is_own(address: &str) -> bool {
@@ -30,6 +34,9 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     }
     if path.ends_with(WASM_NAME) {
         return reply("application/wasm", WASM);
+    }
+    if path.ends_with(WASM_MVP_NAME) {
+        return reply("application/wasm", WASM_MVP);
     }
     Response::builder()
         .status(404)
@@ -49,13 +56,12 @@ fn reply(kind: &'static str, body: &'static [u8]) -> Response<Cow<'static, [u8]>
 /// The document-start script that loads the player onto a web page. Empty when
 /// the setting is off, so a switched-off tab never asks for the engine at all.
 ///
-/// Old Flash-era sites gate the game behind their own capability checks before
-/// Ruffle ever gets to see the embed: they sniff the UA for Edge/Edg, look up
-/// a `Shockwave Flash` plugin / mime entry, or call a `checkflash()` method the
-/// SWF exposes through ExternalInterface. None of those exist in a modern
-/// WebView2, so the site swaps the game frame for a "no Flash" notice. The
-/// preamble below fakes just enough of the old Flash environment for those
-/// checks to pass; the player polyfills the real embed after that.
+/// Old Flash-era sites gate the game behind their own checks before Ruffle
+/// ever sees the embed: they sniff the UA for Edge/Edg, or call a `checkflash()`
+/// method the SWF exposes through ExternalInterface. The preamble fakes just
+/// enough of that old environment for the checks to pass; `favorFlash: false`
+/// tells Ruffle to polyfill even if it thinks a real Flash plugin exists, and
+/// the player then replaces the real embed.
 pub fn loader(on: bool) -> String {
     if !on {
         return String::new();
@@ -64,10 +70,9 @@ pub fn loader(on: bool) -> String {
 (()=>{try{\
 try{var ua=navigator.userAgent.replace(/\\bEdge\\/[\\d.]+/i,'').replace(/\\bEdg\\/[\\d.]+/i,'').replace(/\\s+/g,' ').trim();Object.defineProperty(navigator,'userAgent',{get:function(){return ua},configurable:true});}catch(e){}\
 try{var av=navigator.appVersion.replace(/\\bEdge\\/[\\d.]+/i,'').replace(/\\bEdg\\/[\\d.]+/i,'');Object.defineProperty(navigator,'appVersion',{get:function(){return av},configurable:true});}catch(e){}\
-var swf=null;\
-try{if(!navigator.plugins['Shockwave Flash']){swf={name:'Shockwave Flash',filename:'NPSWF32.dll',description:'Shockwave Flash 34.0.0.277',length:1};Object.defineProperty(navigator.plugins,'Shockwave Flash',{value:swf,configurable:true});var mime={type:'application/x-shockwave-flash',suffixes:'swf',description:'Shockwave Flash',enabledPlugin:swf};Object.defineProperty(navigator.plugins,'application/x-shockwave-flash',{value:mime,configurable:true});Object.defineProperty(navigator.mimeTypes,'application/x-shockwave-flash',{value:mime,configurable:true});}}catch(e){}\
 try{HTMLEmbedElement.prototype.checkflash=function(){return 1};HTMLObjectElement.prototype.checkflash=function(){return 1};}catch(e){}\
-if(window.RufflePlayer)return;window.RufflePlayer=window.RufflePlayer||{};Object.assign(window.RufflePlayer.config,{autoplay:\"on\",unmuteOverlay:\"hidden\",splashScreen:\"hide\"});var s=document.createElement(\"script\");s.src=\"https://lurt-ruffle.localhost/ruffle.js\";(document.head||document.documentElement).appendChild(s);\
+window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config=Object.assign(window.RufflePlayer.config||{},{autoplay:\"on\",unmuteOverlay:\"hidden\",splashScreen:\"hide\",favorFlash:false});\
+var s=document.createElement(\"script\");s.src=\"https://lurt-ruffle.localhost/ruffle.js\";(document.head||document.documentElement).appendChild(s);\
 }catch(e){}})();"
         .into()
 }

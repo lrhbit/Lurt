@@ -2,6 +2,13 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.8.2] - 2026-12-25
+
+### Fixed
+
+- **Ruffle never actually loaded.** The document-start script assigned the player config with `Object.assign(undefined, …)`, which throws before the `<script>` tag is created, so the engine was fetched on neither the main frame nor subframes — the Flash embed stayed as the browser's missing-plugin placeholder. The config is now built safely, and `favorFlash: false` makes Ruffle polyfill even when a legacy Flash plugin appears to be present.
+- The vanilla WebAssembly fallback module ships in the binary as well, so a browser that lacks the WASM extensions the standard build needs still falls back to the working module instead of failing.
+
 ## [1.8.1] - 2026-12-25
 
 ### Fixed
