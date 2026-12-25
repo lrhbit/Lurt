@@ -14,6 +14,7 @@ mod importer;
 mod instance;
 mod pdfedit;
 mod reader;
+mod ruffle;
 mod splash;
 mod startbg;
 mod shell;
@@ -963,7 +964,14 @@ impl App {
         let s = &self.settings;
         let edit = self.w.tabs[idx].editing;
         // The editor is Lurt's own page: nothing to hide from it.
-        let script = (!edit).then(|| privacy::page_script(s.gpc, s.fingerprint, self.seed).unwrap_or_default());
+        let script = (!edit).then(|| {
+            let mut js = privacy::page_script(s.gpc, s.fingerprint, self.seed).unwrap_or_default();
+            // The player rides the page, so it never comes onto a page Lurt built itself.
+            if !reader::is_own(&url) {
+                js.push_str(&ruffle::loader(s.ruffle));
+            }
+            js
+        });
         // User scripts that ask for document-start go in through a script of their own,
         // so that a changed one can replace it later (see `tabs::add_preload`).
         let start_src = if s.scripts && !private && !edit {
@@ -1456,7 +1464,7 @@ impl App {
                 }
             }
         }
-        let rescript = old.gpc != s.gpc || old.fingerprint != s.fingerprint;
+        let rescript = old.gpc != s.gpc || old.fingerprint != s.fingerprint || old.ruffle != s.ruffle;
         if old.save_passwords != s.save_passwords || old.autofill != s.autofill {
             for t in &self.w.tabs {
                 if let Some(v) = &t.view {

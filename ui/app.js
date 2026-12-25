@@ -1795,6 +1795,9 @@ const SECTIONS = [
     ['Startup', [
       { k: 'restore_session', label: 'Reopen last session\'s tabs', type: 'toggle' },
     ]],
+    ['Plugins', [
+      { k: 'ruffle', label: 'Play Flash content with Ruffle', desc: 'Runs old Flash games and animations in the page. The emulator rides in Lurt; reload a page after turning this on', type: 'toggle', kw: 'flash swf ruffle shockwave legacy games animations' },
+    ]],
   ] },
   { id: 'privacy', icon: 'shield', title: 'Privacy & trackers', groups: [
     ['Protection level', [{ type: 'privLevel', label: 'Protection level', kw: 'standard strict custom privacy mode' }]],

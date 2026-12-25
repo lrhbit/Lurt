@@ -2,6 +2,18 @@
 
 All notable changes to Lurt are listed here, newest first.
 
+## [1.8.0] - 2026-12-25
+
+### Added
+
+- **Flash content runs again, through Ruffle.** The self-hosted Ruffle player (v0.8.0, MIT/Apache-2.0) rides in Lurt: `ruffle.js` and its WebAssembly core are served from Lurt's own scheme, and a document-start script loads the player onto web pages, where it replaces whatever Flash embed the page already has — `<embed>`, `<object>`, or a `.swf` iframe. Autoplay is on and the splash screen is hidden. The toggle is in Settings → Browsing → Plugins, on by default; switching it off reloads open tabs, and a switched-off tab never asks for the engine.
+- The player's licenses ship next to its files in `assets/ruffle/`.
+
+### Notes
+
+- The 14 MB WebAssembly core is bundled in the executable, so the exe grows accordingly; it is the emulator itself, not Lurt's own code.
+- Pages with a strict Content Security Policy that does not allow scripts from our origin may block the injected player. Old Flash-era sites almost never have one.
+
 ## [1.7.9] - 2026-12-22
 
 ### Fixed

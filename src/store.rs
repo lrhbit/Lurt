@@ -106,6 +106,8 @@ pub struct Settings {
     pub translate_auto: bool,
     /// Run the user scripts in `mods/scripts`.
     pub scripts: bool,
+    /// Ruffle: run the bundled Flash emulator on web pages.
+    pub ruffle: bool,
     /// Script ids switched off in Settings.
     pub scripts_off: Vec<String>,
     /// Sites (hosts) the translator leaves alone.
@@ -200,6 +202,7 @@ impl Default for Settings {
             history_days: 0,
             translate: false,
             scripts: true,
+            ruffle: true,
             scripts_off: Vec::new(),
             file_manager: "auto".into(),
             file_manager_exe: String::new(),

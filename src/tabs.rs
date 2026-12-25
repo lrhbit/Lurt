@@ -22,7 +22,7 @@ use wry::{
     WebViewBuilderExtWindows, WebViewExtWindows,
 };
 
-use crate::{Ev, blocker::Shield, pdfedit, reader, util};
+use crate::{Ev, blocker::Shield, pdfedit, reader, ruffle, util};
 
 const CONTENT_JS: &str = include_str!("content.js");
 const VOLUME_JS: &str = include_str!("volume.js");
@@ -327,6 +327,9 @@ pub fn create(
     builder = builder
         .with_asynchronous_custom_protocol(reader::SCHEME.into(), move |_, request, responder| {
             responder.respond(reader::serve(id, &request));
+        })
+        .with_asynchronous_custom_protocol(ruffle::SCHEME.into(), move |_, request, responder| {
+            responder.respond(ruffle::serve(&request));
         })
         .with_https_scheme(true);
     let view = builder
