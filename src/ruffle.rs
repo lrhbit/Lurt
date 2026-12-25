@@ -52,14 +52,5 @@ pub fn loader(on: bool) -> String {
     if !on {
         return String::new();
     }
-    r#"(()=>{try{
-if(window.RufflePlayer)return;
-window.RufflePlayer=window.RufflePlayer||{};
-Object.assign(window.RufflePlayer.config,{autoplay:"on",unmuteOverlay:"hidden",splashScreen:"hide"});
-var s=document.createElement("script");
-s.src="https://lurt-ruffle.localhost/ruffle.js";
-(document.head||document.documentElement).appendChild(s);
-}catch(e){}})();"#
-        .into()
-    }
+    "(()=>{try{if(window.RufflePlayer)return;window.RufflePlayer=window.RufflePlayer||{};Object.assign(window.RufflePlayer.config,{autoplay:\"on\",unmuteOverlay:\"hidden\",splashScreen:\"hide\"});var s=document.createElement(\"script\");s.src=\"https://lurt-ruffle.localhost/ruffle.js\";(document.head||document.documentElement).appendChild(s);}catch(e){}})();".into()
 }
