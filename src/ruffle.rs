@@ -33,7 +33,7 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     }
     Response::builder()
         .status(404)
-        .body(Cow::Borrowed(b""))
+        .body(Cow::Owned(Vec::new()))
         .unwrap_or_default()
 }
 
